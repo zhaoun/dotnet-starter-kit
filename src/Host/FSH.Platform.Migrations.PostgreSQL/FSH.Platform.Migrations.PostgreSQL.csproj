@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<RootNamespace>FSH.Platform.Migrations.PostgreSQL</RootNamespace>
+		<AssemblyName>FSH.Platform.Migrations.PostgreSQL</AssemblyName>
+		<IsPackable>false</IsPackable>
+		<!-- Suppress analyzer warnings for EF Core auto-generated migration files -->
+		<NoWarn>$(NoWarn);CA1062;CA1861</NoWarn>
+	</PropertyGroup>
+
+	<!--
+	  SaaS-only (platform) migrations plane. Deliberately Billing-only: the private/on-prem edition
+	  never registers BillingDbContext, so its binaries must not carry these migrations. Add a module
+	  project reference here ONLY when that module's migrations join this plane.
+	-->
+	<ItemGroup>
+	  <ProjectReference Include="..\..\BuildingBlocks\Persistence\Persistence.csproj" />
+	  <ProjectReference Include="..\..\Modules\Billing\Modules.Billing\Modules.Billing.csproj" />
+	</ItemGroup>
+
+	<ItemGroup>
+	  <Folder Include="Billing\" />
+	</ItemGroup>
+
+</Project>

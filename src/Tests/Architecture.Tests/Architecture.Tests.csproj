@@ -39,6 +39,11 @@
     <ProjectReference Include="..\..\Modules\Files\Modules.Files.Contracts\Modules.Files.Contracts.csproj" />
     <ProjectReference Include="..\..\Modules\Chat\Modules.Chat\Modules.Chat.csproj" />
     <ProjectReference Include="..\..\Modules\Chat\Modules.Chat.Contracts\Modules.Chat.Contracts.csproj" />
+    <!-- The private-edition modules are analysed here too: LocalizedKeyReferenceTests scans every source
+         file under src/Modules, and a catalog it cannot load is a violation it reports. Analysis-only —
+         referencing an assembly in a test project ships nothing to either host. -->
+    <ProjectReference Include="..\..\Modules\Private\Modules.Private.Licensing\Modules.Private.Licensing.csproj" />
+    <ProjectReference Include="..\..\Modules\Private\Modules.Private.Owner\Modules.Private.Owner.csproj" />
     <ProjectReference Include="..\..\Host\FSH.Starter.Api\FSH.Starter.Api.csproj" />
     <ProjectReference Include="..\..\Host\FSH.Starter.Migrations.PostgreSQL\FSH.Starter.Migrations.PostgreSQL.csproj" />
   </ItemGroup>

@@ -17,7 +17,6 @@ import {
   Package,
   Palette,
   Plus,
-  Receipt,
   ScrollText,
   Search,
   Settings as SettingsIcon,
@@ -36,6 +35,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useAuth } from "@/auth/use-auth";
+import { editionSurface } from "@/lib/edition-surface";
 import { useTheme } from "@/components/theme/theme-provider";
 import { accents } from "@/components/theme/appearance-options";
 import { ALL_TRASH_PERMISSIONS } from "@/lib/trash-permissions";
@@ -49,7 +49,7 @@ import { cn } from "@/lib/cn";
  * a smaller bundle for cold start.
  */
 
-type ActionItem = {
+export type ActionItem = {
   id: string;
   label: string;
   hint?: string;
@@ -202,15 +202,10 @@ export function CommandPaletteDialog({
             perform: go("/tickets"),
             perm: "Permissions.Tickets.View",
           },
-          {
-            id: "nav-invoices",
-            label: t("nav.invoices.label"),
-            hint: t("nav.invoices.hint"),
-            Icon: Receipt,
-            keywords: t("keywords.nav-invoices").split(" "),
-            perform: go("/invoices"),
-            perm: "Permissions.Billing.View",
-          },
+          // Edition-specific commands come from the entry (src/edition.saas.tsx). Keeping them here would
+          // mean the shared palette names routes — and ships the vocabulary — that the private build does
+          // not have. The cast widens the namespace-bound t() to the plain string key the factory takes.
+          ...(editionSurface().paletteCommands?.({ t: t as (key: string) => string, go }) ?? []),
           {
             id: "nav-health",
             label: t("nav.health.label"),

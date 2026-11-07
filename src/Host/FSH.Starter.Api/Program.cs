@@ -3,6 +3,7 @@ using FSH.Framework.Web;
 using FSH.Framework.Web.Modules;
 using FSH.Modules.Auditing;
 using FSH.Modules.Identity;
+using FSH.Modules.Identity.Authorization;
 using FSH.Modules.Identity.Contracts.v1.Tokens.TokenGeneration;
 using FSH.Modules.Identity.Features.v1.Tokens.TokenGeneration;
 using FSH.Modules.Multitenancy;
@@ -72,13 +73,18 @@ builder.Services.AddMediator(o =>
         typeof(FSH.Modules.Chat.Contracts.v1.Commands.CreateChannelCommand),
         typeof(FSH.Modules.Chat.ChatModule),
         typeof(FSH.Modules.Notifications.Contracts.v1.Commands.MarkNotificationReadCommand),
-        typeof(FSH.Modules.Notifications.NotificationsModule)];
+        typeof(FSH.Modules.Notifications.NotificationsModule),
+        typeof(FSH.Modules.Notifications.Platform.NotificationsPlatformModule),
+        typeof(FSH.Modules.Identity.Management.IdentityManagementModule),
+        typeof(FSH.Modules.Multitenancy.Management.MultitenancyManagementModule)];
 });
 
 var moduleAssemblies = new Assembly[]
 {
     typeof(IdentityModule).Assembly,
+    typeof(FSH.Modules.Identity.Management.IdentityManagementModule).Assembly,
     typeof(MultitenancyModule).Assembly,
+    typeof(FSH.Modules.Multitenancy.Management.MultitenancyManagementModule).Assembly,
     typeof(AuditingModule).Assembly,
     typeof(FSH.Modules.Files.FilesModule).Assembly,
     typeof(WebhooksModule).Assembly,
@@ -87,9 +93,15 @@ var moduleAssemblies = new Assembly[]
     typeof(TicketsModule).Assembly,
     typeof(FSH.Modules.Chat.ChatModule).Assembly,
     typeof(FSH.Modules.Notifications.NotificationsModule).Assembly,
+    typeof(FSH.Modules.Notifications.Platform.NotificationsPlatformModule).Assembly,
 };
 
-builder.AddHeroPlatform(o =>
+// The SaaS edition seeds the root/Admin/Basic role set. The private/on-prem host registers
+// PrivateIdentitySeedPolicy instead; neither module picks a policy for itself, so no binary carries a
+// dormant edition switch.
+builder.Services.AddScoped<IIdentitySeedPolicy, SaasIdentitySeedPolicy>();
+
+builder.AddHeroCore(o =>
 {
     o.EnableCaching = true;
     o.EnableMailing = true;
@@ -115,7 +127,7 @@ builder.Services.AddHostedService<FSH.Starter.Api.OrphanedOutboxRecurringJobClea
 var app = builder.Build();
 
 app.UseHeroMultiTenantDatabases();
-app.UseHeroPlatform(p =>
+app.UseHeroCore(p =>
 {
     p.MapModules = true;
     p.ServeStaticFiles = true;

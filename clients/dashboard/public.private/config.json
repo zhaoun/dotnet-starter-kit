@@ -1,0 +1,9 @@
+{
+  "apiBase": "",
+  "defaultTenant": "local",
+  "demoMode": false,
+  "edition": "private",
+  "inactivityIdleMs": 1200000,
+  "inactivityWarningMs": 60000,
+  "defaultLanguage": "en-US"
+}

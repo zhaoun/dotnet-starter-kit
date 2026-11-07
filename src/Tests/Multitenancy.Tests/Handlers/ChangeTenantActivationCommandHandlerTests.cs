@@ -8,16 +8,20 @@ namespace Multitenancy.Tests.Handlers;
 
 /// <summary>
 /// Tests for ChangeTenantActivationCommandHandler - handles tenant activation/deactivation.
+/// The flip goes through the platform <see cref="ITenantLifecycleService"/>; the resulting status is
+/// read back through the core <see cref="ITenantQueryService"/>.
 /// </summary>
 public sealed class ChangeTenantActivationCommandHandlerTests
 {
-    private readonly ITenantService _tenantService;
+    private readonly ITenantLifecycleService _tenantService;
+    private readonly ITenantQueryService _tenantQueryService;
     private readonly ChangeTenantActivationCommandHandler _sut;
 
     public ChangeTenantActivationCommandHandlerTests()
     {
-        _tenantService = Substitute.For<ITenantService>();
-        _sut = new ChangeTenantActivationCommandHandler(_tenantService);
+        _tenantService = Substitute.For<ITenantLifecycleService>();
+        _tenantQueryService = Substitute.For<ITenantQueryService>();
+        _sut = new ChangeTenantActivationCommandHandler(_tenantService, _tenantQueryService);
     }
 
     #region Handle - Activation Tests
@@ -40,7 +44,7 @@ public sealed class ChangeTenantActivationCommandHandlerTests
 
         _tenantService.ActivateAsync(tenantId, Arg.Any<CancellationToken>())
             .Returns(expectedMessage);
-        _tenantService.GetStatusAsync(tenantId, Arg.Any<CancellationToken>())
+        _tenantQueryService.GetStatusAsync(tenantId, Arg.Any<CancellationToken>())
             .Returns(expectedStatus);
 
         // Act
@@ -64,7 +68,7 @@ public sealed class ChangeTenantActivationCommandHandlerTests
 
         _tenantService.ActivateAsync(tenantId, Arg.Any<CancellationToken>())
             .Returns("activated");
-        _tenantService.GetStatusAsync(tenantId, Arg.Any<CancellationToken>())
+        _tenantQueryService.GetStatusAsync(tenantId, Arg.Any<CancellationToken>())
             .Returns(new TenantStatusDto
             {
                 Id = tenantId,
@@ -106,7 +110,7 @@ public sealed class ChangeTenantActivationCommandHandlerTests
 
         _tenantService.DeactivateAsync(tenantId, Arg.Any<CancellationToken>())
             .Returns(expectedMessage);
-        _tenantService.GetStatusAsync(tenantId, Arg.Any<CancellationToken>())
+        _tenantQueryService.GetStatusAsync(tenantId, Arg.Any<CancellationToken>())
             .Returns(expectedStatus);
 
         // Act
@@ -129,7 +133,7 @@ public sealed class ChangeTenantActivationCommandHandlerTests
 
         _tenantService.DeactivateAsync(tenantId, Arg.Any<CancellationToken>())
             .Returns("deactivated");
-        _tenantService.GetStatusAsync(tenantId, Arg.Any<CancellationToken>())
+        _tenantQueryService.GetStatusAsync(tenantId, Arg.Any<CancellationToken>())
             .Returns(new TenantStatusDto
             {
                 Id = tenantId,
@@ -175,7 +179,7 @@ public sealed class ChangeTenantActivationCommandHandlerTests
 
         _tenantService.ActivateAsync(tenantId, token)
             .Returns("activated");
-        _tenantService.GetStatusAsync(tenantId, token)
+        _tenantQueryService.GetStatusAsync(tenantId, token)
             .Returns(new TenantStatusDto
             {
                 Id = tenantId,
@@ -189,7 +193,7 @@ public sealed class ChangeTenantActivationCommandHandlerTests
 
         // Assert
         await _tenantService.Received(1).ActivateAsync(tenantId, token);
-        await _tenantService.Received(1).GetStatusAsync(tenantId, token);
+        await _tenantQueryService.Received(1).GetStatusAsync(tenantId, token);
     }
 
     [Fact]
@@ -203,7 +207,7 @@ public sealed class ChangeTenantActivationCommandHandlerTests
 
         _tenantService.DeactivateAsync(tenantId, token)
             .Returns("deactivated");
-        _tenantService.GetStatusAsync(tenantId, token)
+        _tenantQueryService.GetStatusAsync(tenantId, token)
             .Returns(new TenantStatusDto
             {
                 Id = tenantId,
@@ -217,7 +221,7 @@ public sealed class ChangeTenantActivationCommandHandlerTests
 
         // Assert
         await _tenantService.Received(1).DeactivateAsync(tenantId, token);
-        await _tenantService.Received(1).GetStatusAsync(tenantId, token);
+        await _tenantQueryService.Received(1).GetStatusAsync(tenantId, token);
     }
 
     #endregion

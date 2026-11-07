@@ -515,7 +515,19 @@ clients/**/node_modules/
 clients/**/.next/
 clients/**/.turbo/
 clients/**/dist/
+clients/**/dist.private/
 clients/**/.env.local
+
+# Private/on-prem delivery artifacts: the publish folders, the manifest, and anything the vendor
+# signing path touches. A licence document or a signing key in git would defeat the whole design.
+artifacts/private/
+**/*.lic
+**/*.pfx
+# Key material must never be committed, in either direction: the vendor's private half is a secret, and
+# even a stray public key in the tree invites someone to "fix" the trust anchor by editing a file.
+**/*.pem
+**/*.key
+data/private/
 
 # Audit dead-letter queue — runtime fallback when the audit pipeline cannot
 # reach its persistent sink. Local-only by design; never commit.

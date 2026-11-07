@@ -74,7 +74,7 @@ public static class IdentityPermissions
         public const string Revoke = $"Permissions.{Resource}.Revoke";
     }
 
-    public static IReadOnlyList<FshPermission> All { get; } =
+    public static IReadOnlyList<FshPermission> Core { get; } =
     [
         new("View Users",          ActionConstants.View,   Users.Resource, IsBasic: true),
         new("Search Users",        ActionConstants.Search, Users.Resource),
@@ -107,8 +107,29 @@ public static class IdentityPermissions
         new("Update Groups",       ActionConstants.Update, Groups.Resource),
         new("Delete Groups",       ActionConstants.Delete, Groups.Resource),
         new("Manage Group Members","ManageMembers",        Groups.Resource),
+    ];
 
+    /// <summary>
+    /// PLATFORM plane: the grant-history permissions behind the <c>/impersonation/grants</c> endpoints,
+    /// which live in <c>Modules.Identity.Management</c>. Registered by
+    /// <c>IdentityManagementModule</c> (module order 101, right after core Identity's 100), so a
+    /// private/on-prem host that never loads that assembly also never registers — or grants to a
+    /// built-in role — permissions whose endpoints it does not ship.
+    ///
+    /// <c>Users.Impersonate</c> intentionally stays in <see cref="Core"/>: it is a Users-resource
+    /// action, and moving it would shift its position in the
+    /// registration order the permission catalog is served in.
+    /// </summary>
+    public static IReadOnlyList<FshPermission> Management { get; } =
+    [
         new("View Impersonation Grants",   ActionConstants.View, Impersonation.Resource),
         new("Revoke Impersonation Grants", "Revoke",             Impersonation.Resource),
     ];
+
+    /// <summary>
+    /// The full set in its historical order (core entries first, the impersonation-grant entries last),
+    /// exactly the sequence <c>IdentityModule</c> used to register on its own. A convenience projection —
+    /// the modules register the per-plane lists.
+    /// </summary>
+    public static IReadOnlyList<FshPermission> All { get; } = [.. Core, .. Management];
 }

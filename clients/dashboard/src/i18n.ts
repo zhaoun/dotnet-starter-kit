@@ -2,50 +2,20 @@ import i18n from "i18next";
 import LanguageDetector from "i18next-browser-languagedetector";
 import { initReactI18next } from "react-i18next";
 import { fallbackChain, missingKeyFallback } from "@/lib/i18n-fallback";
-import enCommon from "@/locales/en-US/common.json";
-import enAuth from "@/locales/en-US/auth.json";
-import enNotifications from "@/locales/en-US/notifications.json";
+// The catalog registry, not the catalogs: the private build aliases this specifier to
+// `src/locales/catalogs.private.ts`, so a namespace whose screens are not delivered is not delivered
+// either. Build-time substitution, no runtime switch.
+import { eagerCatalogs, lazyCatalogs } from "@/locales/catalogs";
 
 // Canonical tags: specific (what the switcher offers, User.Locale persists, the claim carries).
 export const SUPPORTED = ["en-US", "pt-BR"] as const;
 
-type Catalog = Record<string, string>;
-
-// en-US catalogs the app shell renders with (layout, sign-in, banners, notification bell). They
-// ship in the main bundle so the first paint never waits on a catalog.
-const eagerCatalogs = {
-  common: enCommon,
-  auth: enAuth,
-  notifications: enNotifications,
-} satisfies Record<string, Catalog>;
-
-// en-US catalogs only route pages use. Each is its own small chunk, loaded by loadNamespaces()
-// in parallel with the page's chunk (see `lazyNamed` in src/routes.tsx), so the page never
-// renders before its text is there.
-//
-// To add a namespace: add its en-US JSON here (or to eagerCatalogs when the shell uses it) and
-// list it on the routes that use it. `resources`, the namespace list and the t() key types all
-// derive from these two maps. Its pt-BR file (optional) is picked up by src/locales/pt-BR.ts; a
-// namespace or key pt-BR lacks renders in English through fallbackChain.
-const lazyCatalogs = {
-  settings: () => import("@/locales/en-US/settings.json"),
-  identity: () => import("@/locales/en-US/identity.json"),
-  overview: () => import("@/locales/en-US/overview.json"),
-  subscription: () => import("@/locales/en-US/subscription.json"),
-  activity: () => import("@/locales/en-US/activity.json"),
-  catalog: () => import("@/locales/en-US/catalog.json"),
-  tickets: () => import("@/locales/en-US/tickets.json"),
-  files: () => import("@/locales/en-US/files.json"),
-  audits: () => import("@/locales/en-US/audits.json"),
-  commandPalette: () => import("@/locales/en-US/commandPalette.json"),
-  system: () => import("@/locales/en-US/system.json"),
-  chat: () => import("@/locales/en-US/chat.json"),
-  health: () => import("@/locales/en-US/health.json"),
-} satisfies Record<string, () => Promise<{ default: Catalog }>>;
-
 export type LazyNamespace = keyof typeof lazyCatalogs;
 
-// What src/i18next.d.ts checks every t() key against: the eager and lazy catalogs together.
+// A namespace's flat key→string map. Declared here rather than exported from the catalog registry so the
+// language-aggregator types below stay readable.
+type Catalog = Record<string, string>;
+
 export type Catalogs = typeof eagerCatalogs & {
   [K in LazyNamespace]: Awaited<ReturnType<(typeof lazyCatalogs)[K]>>["default"];
 };

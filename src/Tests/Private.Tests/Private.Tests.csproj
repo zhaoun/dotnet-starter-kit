@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<PropertyGroup>
+		<TargetFramework>net10.0</TargetFramework>
+		<OutputType>Exe</OutputType>
+		<IsPackable>false</IsPackable>
+		<IsPublishable>false</IsPublishable>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<Nullable>enable</Nullable>
+		<NoWarn>$(NoWarn);S125;S3261;CA1707;CA1716;S107</NoWarn>
+	</PropertyGroup>
+	<ItemGroup>
+		<PackageReference Include="coverlet.collector">
+		  <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+		  <PrivateAssets>all</PrivateAssets>
+		</PackageReference>
+		<PackageReference Include="Microsoft.NET.Test.Sdk" />
+		<PackageReference Include="xunit.v3.mtp-off" />
+		<PackageReference Include="xunit.runner.visualstudio">
+			<PrivateAssets>all</PrivateAssets>
+			<IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+		</PackageReference>
+		<PackageReference Include="Shouldly" />
+		<PackageReference Include="NSubstitute" />
+	</ItemGroup>
+	<ItemGroup>
+		<!-- The isolation assertions below read .csproj files and source text from the repository, so the
+		     test needs no database and no Docker; it only needs the assemblies whose references it judges.
+		     Referencing the private modules (never the private hosts) also keeps this project out of the
+		     SaaS solution's graph. -->
+		<ProjectReference Include="..\..\Modules\Private\Modules.Private.Licensing\Modules.Private.Licensing.csproj" />
+		<ProjectReference Include="..\..\Modules\Private\Modules.Private.Licensing.Contracts\Modules.Private.Licensing.Contracts.csproj" />
+		<ProjectReference Include="..\..\Modules\Private\Modules.Private.Owner\Modules.Private.Owner.csproj" />
+		<ProjectReference Include="..\..\Modules\Private\Modules.Private.Owner.Contracts\Modules.Private.Owner.Contracts.csproj" />
+	</ItemGroup>
+</Project>

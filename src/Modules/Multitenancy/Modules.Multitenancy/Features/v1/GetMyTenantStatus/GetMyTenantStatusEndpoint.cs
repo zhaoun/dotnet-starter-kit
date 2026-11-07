@@ -14,7 +14,7 @@ public static class GetMyTenantStatusEndpoint
     {
         return endpoints.MapGet("/me/status", async (
                 IMultiTenantContextAccessor<AppTenantInfo> tenantAccessor,
-                ITenantService tenantService,
+                ITenantQueryService tenantService,
                 CancellationToken cancellationToken) =>
             {
                 var tenantId = tenantAccessor.MultiTenantContext?.TenantInfo?.Id;

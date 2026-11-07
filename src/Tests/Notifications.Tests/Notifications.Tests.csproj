@@ -21,6 +21,7 @@
 
 	<ItemGroup>
 		<ProjectReference Include="..\..\Modules\Notifications\Modules.Notifications\Modules.Notifications.csproj" />
+		<ProjectReference Include="..\..\Modules\Notifications\Modules.Notifications.Platform\Modules.Notifications.Platform.csproj" />
 	</ItemGroup>
 
 </Project>

@@ -1,16 +1,14 @@
 using Finbuckle.MultiTenant.Abstractions;
 using FSH.Framework.Shared.Multitenancy;
-using FSH.Framework.Shared.Persistence;
 using FSH.Modules.Multitenancy;
 using FSH.Modules.Multitenancy.Services;
-using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using NSubstitute;
 
 namespace Multitenancy.Tests.Services;
 
 /// <summary>
-/// Pins the expiry-state transitions in <see cref="TenantService.GetStatusAsync"/> exactly at the
+/// Pins the expiry-state transitions in <see cref="TenantQueryService.GetStatusAsync"/> exactly at the
 /// ValidUpto and grace-window boundaries, so the Active → InGrace → Expired badges never drift.
 /// Grace period is fixed at 7 days for these cases.
 /// </summary>
@@ -40,15 +38,10 @@ public sealed class TenantServiceStatusBoundaryTests
         };
         _store.GetAsync(tenantId).Returns(tenant);
 
-        var sut = new TenantService(
+        var sut = new TenantQueryService(
             _store,
-            Options.Create(new DatabaseOptions { ConnectionString = "Host=localhost;Database=fsh;Username=x;Password=y" }),
-            serviceProvider: null!,
-            dbContext: null!,
-            provisioningService: null!,
             _clock,
-            Options.Create(new TenantBillingOptions { GracePeriodDays = GraceDays }),
-            NullLogger<TenantService>.Instance);
+            Options.Create(new TenantValidityOptions { GracePeriodDays = GraceDays }));
 
         var status = await sut.GetStatusAsync(tenantId, CancellationToken.None);
 

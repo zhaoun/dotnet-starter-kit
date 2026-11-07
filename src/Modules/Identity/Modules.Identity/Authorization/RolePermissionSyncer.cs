@@ -14,8 +14,8 @@ using Microsoft.Extensions.Options;
 namespace FSH.Modules.Identity.Authorization;
 
 /// <summary>
-/// Reconciles the permission claims of the built-in roles (<see cref="RoleConstants.Admin"/>,
-/// <see cref="RoleConstants.Basic"/>) with the permission catalog for the current Finbuckle tenant
+/// Reconciles the permission claims of the built-in roles described by
+/// <see cref="IIdentitySeedPolicy"/> with the permission catalog for the current Finbuckle tenant
 /// context: adds the missing ones and removes the ones the catalog no longer grants. Authoritative
 /// because those roles are locked against manual edits, so no operator change can be lost.
 /// Idempotent, so it can run on every startup safely. Removal can be turned off with
@@ -25,6 +25,7 @@ public sealed class RolePermissionSyncer(
     IdentityDbContext context,
     RoleManager<FshRole> roleManager,
     IMultiTenantContextAccessor<AppTenantInfo> tenantAccessor,
+    IIdentitySeedPolicy seedPolicy,
     HybridCache cache,
     TimeProvider timeProvider,
     IOptions<PermissionSyncOptions> options,
@@ -35,17 +36,23 @@ public sealed class RolePermissionSyncer(
         var tenantId = tenantAccessor.MultiTenantContext.TenantInfo?.Id;
         bool isRoot = tenantId == MultitenancyConstants.Root.Id;
 
-        int basicChanged = await SyncRoleAsync(RoleConstants.Basic, PermissionConstants.Basic, cancellationToken).ConfigureAwait(false);
-
-        // Admin gets all non-root permissions; the root tenant's Admin additionally gets Root permissions.
-        var adminPermissions = isRoot
-            ? PermissionConstants.Admin.Concat(PermissionConstants.Root).Distinct().ToList()
-            : PermissionConstants.Admin.ToList();
-        int adminChanged = await SyncRoleAsync(RoleConstants.Admin, adminPermissions, cancellationToken).ConfigureAwait(false);
+        // The policy owns the role names and their permission projections — including the rule that
+        // only the root tenant's super role collects the Root permissions. Reconciled ordinary role
+        // first and super role last, the order this syncer has always used.
+        int changed = 0;
+        foreach (IdentitySeedRole role in seedPolicy.Roles
+                     .OrderBy(candidate => candidate.Name == seedPolicy.SuperRoleName ? 1 : 0))
+        {
+            changed += await SyncRoleAsync(
+                role.Name,
+                role.ResolvePermissions(isRoot),
+                cancellationToken)
+                .ConfigureAwait(false);
+        }
 
         // If we wrote anything, drop the per-user permission cache so already-logged-in
         // sessions see the change on their next request rather than waiting for TTL.
-        if (basicChanged + adminChanged > 0)
+        if (changed > 0)
         {
             await cache.RemoveByTagAsync(CacheKeys.Tags.Permissions, cancellationToken).ConfigureAwait(false);
         }

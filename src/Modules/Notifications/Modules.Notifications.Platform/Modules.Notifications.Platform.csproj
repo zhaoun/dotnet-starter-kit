@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<RootNamespace>FSH.Modules.Notifications.Platform</RootNamespace>
+		<AssemblyName>FSH.Modules.Notifications.Platform</AssemblyName>
+		<!-- CA1031: BillingEmailSender swallows mail-delivery failures on purpose (best-effort send). -->
+		<!-- CA1812: BillingEmailBodies / BillingEmailSender are internal static utility classes, never instantiated. -->
+		<!-- S1135: the i18n email-bodies TODO in BillingEmailBodies is a tracked follow-up, not an unfinished task. -->
+		<NoWarn>$(NoWarn);CA1031;CA1812;S1135</NoWarn>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<PackageReference Include="Mediator.Abstractions" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\..\..\BuildingBlocks\Persistence\Persistence.csproj" />
+		<ProjectReference Include="..\..\..\BuildingBlocks\Web\Web.csproj" />
+		<ProjectReference Include="..\..\..\BuildingBlocks\Eventing\Eventing.csproj" />
+		<ProjectReference Include="..\..\..\BuildingBlocks\Mailing\Mailing.csproj" />
+		<ProjectReference Include="..\Modules.Notifications.Contracts\Modules.Notifications.Contracts.csproj" />
+		<ProjectReference Include="..\..\Billing\Modules.Billing.Contracts\Modules.Billing.Contracts.csproj" />
+		<ProjectReference Include="..\..\Multitenancy\Modules.Multitenancy.Contracts\Modules.Multitenancy.Contracts.csproj" />
+	</ItemGroup>
+
+</Project>

@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<RootNamespace>FSH.Modules.Multitenancy.Management</RootNamespace>
+		<AssemblyName>FSH.Modules.Multitenancy.Management</AssemblyName>
+		<!-- The moved platform code is the same source core has always compiled, so it inherits core's
+		     suppression list rather than re-litigating it. The ones that actually bite here:
+		     CA1031 provisioning/expiry jobs deliberately catch broadly and record the failure;
+		     S3267 the expiry scan's foreach with skip-conditions (one tenant's failure must not abort the scan);
+		     S1172 CreateAsync's CancellationToken, kept for the interface contract;
+		     CA1812 job classes are DI-activated, never referenced by name;
+		     S1135 tracked follow-up TODOs; MultitenancyResources-style empty markers live in core. -->
+		<NoWarn>$(NoWarn);CA1031;CA1056;CA1008;CA1716;CA1812;S1135;S2139;S3267;S1172;S2094</NoWarn>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<PackageReference Include="Finbuckle.MultiTenant" />
+		<PackageReference Include="Finbuckle.MultiTenant.AspNetCore" />
+		<PackageReference Include="Finbuckle.MultiTenant.EntityFrameworkCore" />
+		<PackageReference Include="FluentValidation" />
+		<PackageReference Include="Mediator.Abstractions" />
+		<!-- Hangfire types (JobStorage, IRecurringJobManager, Job.FromExpression) are used directly by the
+		     provisioning job and the expiry-scan registration. -->
+		<PackageReference Include="Hangfire" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\..\..\BuildingBlocks\Eventing.Abstractions\Eventing.Abstractions.csproj" />
+		<ProjectReference Include="..\..\..\BuildingBlocks\Persistence\Persistence.csproj" />
+		<ProjectReference Include="..\..\..\BuildingBlocks\Shared\Shared.csproj" />
+		<ProjectReference Include="..\..\..\BuildingBlocks\Storage\Storage.csproj" />
+		<ProjectReference Include="..\..\..\BuildingBlocks\Web\Web.csproj" />
+		<ProjectReference Include="..\Modules.Multitenancy.Contracts\Modules.Multitenancy.Contracts.csproj" />
+		<!-- Same bounded context, split in two: the management slice reuses core's TenantDbContext,
+		     AppTenantInfo-backed stores, provisioning entities and localization catalog. -->
+		<ProjectReference Include="..\Modules.Multitenancy\Modules.Multitenancy.csproj" />
+		<ProjectReference Include="..\..\Billing\Modules.Billing.Contracts\Modules.Billing.Contracts.csproj" />
+	</ItemGroup>
+
+</Project>

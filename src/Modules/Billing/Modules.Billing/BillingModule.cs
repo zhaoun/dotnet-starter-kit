@@ -47,7 +47,14 @@ public sealed class BillingModule : IModule
         FSH.Framework.Shared.Constants.PermissionConstants.Register(
             FSH.Modules.Billing.Contracts.Authorization.BillingPermissions.All);
 
-        builder.Services.AddHeroDbContext<BillingDbContext>();
+        // Billing pins its own migrations assembly (BillingDbContext.MigrationsAssembly): its
+        // migrations live in the SaaS-only platform plane, and the private/on-prem edition never
+        // registers BillingDbContext — so its binaries must not carry these migrations.
+        // The other contexts are untouched and keep using DatabaseOptions.MigrationsAssembly
+        // (= FSH.Starter.Migrations.PostgreSQL), deliberately the SHARED core migrations assembly
+        // for both editions; that assembly name is historical — renaming it would churn config,
+        // tests and docs for no behavioural gain.
+        builder.Services.AddHeroDbContext<BillingDbContext>(BillingDbContext.MigrationsAssembly);
         builder.Services.AddScoped<IDbInitializer, BillingDbInitializer>();
         builder.Services.AddScoped<IUsageReporter, UsageReporter>();
         builder.Services.AddScoped<IBillingService, BillingService>();

@@ -2,8 +2,6 @@ import { Outlet } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Sidebar } from "@/components/layout/sidebar";
 import { Topbar } from "@/components/layout/topbar";
-import { ImpersonationBanner } from "@/components/layout/impersonation-banner";
-import { ExpiryBanner } from "@/components/layout/expiry-banner";
 import {
   MobileNavProvider,
   MobileNavRoot,
@@ -13,6 +11,7 @@ import { RealtimeProvider } from "@/realtime/realtime-context";
 import { ChatGlobalNotifier } from "@/components/notifications/chat-global-notifier";
 import { CommandPaletteRoot } from "@/components/command-palette/command-palette";
 import { InactivityGuard } from "@/components/auth/inactivity-guard";
+import { editionSurface } from "@/lib/edition-surface";
 import { cn } from "@/lib/cn";
 
 export function AppShell() {
@@ -38,8 +37,9 @@ export function AppShell() {
         </a>
 
         <div className="flex h-screen flex-col overflow-hidden bg-[var(--color-background)] text-[var(--color-foreground)]">
-          <ImpersonationBanner />
-          <ExpiryBanner />
+          {/* Supplied by the entry, not imported: on SaaS this is the impersonation + subscription-expiry
+              pair, and the private build registers none — its API has neither guard middleware. */}
+          {editionSurface().banners ?? null}
           <div className="flex min-h-0 flex-1">
             <Sidebar />
             <div className="flex min-w-0 flex-1 flex-col">

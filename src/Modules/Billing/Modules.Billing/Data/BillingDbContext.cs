@@ -13,6 +13,14 @@ public sealed class BillingDbContext : DbContext
 {
     public const string Schema = "billing";
 
+    /// <summary>
+    /// The assembly holding this context's EF Core migrations. Pinned (not read from
+    /// DatabaseOptions.MigrationsAssembly) because Billing belongs to the SaaS-only delivery plane:
+    /// the private/on-prem edition never registers this context, so its binaries must not carry
+    /// these migrations.
+    /// </summary>
+    public const string MigrationsAssembly = "FSH.Platform.Migrations.PostgreSQL";
+
     public BillingDbContext(DbContextOptions<BillingDbContext> options) : base(options) { }
 
     public DbSet<BillingPlan> Plans => Set<BillingPlan>();

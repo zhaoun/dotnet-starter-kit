@@ -4,6 +4,7 @@ using FSH.Modules.Billing.Contracts.Authorization;
 using FSH.Modules.Catalog.Contracts.Authorization;
 using FSH.Modules.Identity.Contracts.Authorization;
 using FSH.Modules.Multitenancy.Contracts.Authorization;
+using FSH.Modules.Multitenancy.Management.Authorization;
 using FSH.Modules.Tickets.Contracts.Authorization;
 using Integration.Tests.Infrastructure;
 using Integration.Tests.Infrastructure.Extensions;
@@ -40,6 +41,10 @@ public sealed class PermissionRegistrationTests
         AssertAllRegistered(registered, CatalogPermissions.All.Select(p => p.Name), nameof(CatalogPermissions));
         AssertAllRegistered(registered, TicketsPermissions.All.Select(p => p.Name), nameof(TicketsPermissions));
         AssertAllRegistered(registered, SystemPermissions.All.Select(p => p.Name), nameof(SystemPermissions));
+
+        // The SaaS-only platform set now lives with the Multitenancy management slice and is registered
+        // by the host explicitly (AddHeroPlatform), not by AddHeroCore.
+        AssertAllRegistered(registered, PlatformPermissions.All.Select(p => p.Name), nameof(PlatformPermissions));
     }
 
     [Fact]

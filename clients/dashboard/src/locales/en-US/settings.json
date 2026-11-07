@@ -14,7 +14,6 @@
   "tab.notifications.hint": "How we reach you",
   "tab.apiKeys.label": "API keys",
   "tab.apiKeys.hint": "Personal access tokens",
-
   "profile.toastSaved": "Profile saved",
   "profile.saveError": "Failed to save profile",
   "profile.toastSaveFail": "Save failed",
@@ -38,19 +37,16 @@
   "profile.phonePlaceholder": "+1 (555) 123-4567",
   "profile.subject.title": "Subject identifier",
   "profile.subject.description": "The unique ID this account uses inside the platform. Read-only.",
-
   "notifications.title": "Notification preferences",
   "notifications.description": "Choose which events you want delivered as email or in-app notifications.",
   "notifications.emptyTitle": "Per-event preferences aren't tunable yet.",
   "notifications.emptyBody": "In-app notifications are already delivered to your bell — open it from the top bar to see them. Granular per-event email opt-ins are on the v1.1 roadmap. In the meantime, your tenant admin can disable email delivery globally.",
   "notifications.openBell": "Open notifications bell",
-
   "apiKeys.title": "API keys",
   "apiKeys.description": "Long-lived credentials used by services to call the FSH API. Treat them like passwords.",
   "apiKeys.emptyTitle": "API keys aren't available yet.",
   "apiKeys.emptyBody": "Personal access tokens and service-to-service API keys are on the v1.1 roadmap. For now, your access flows through the user-bound JWT issued at sign-in. Track progress on the public roadmap or watch the next release notes.",
   "apiKeys.viewRoadmap": "View roadmap",
-
   "appearance.theme.title": "Theme",
   "appearance.theme.description": "Pick a colour mode for the dashboard. System follows your OS.",
   "appearance.theme.light": "Light",
@@ -87,12 +83,11 @@
   "appearance.custom.saturation": "Saturation",
   "appearance.custom.brandLadder": "Brand ladder",
   "appearance.custom.preview": "Preview",
-  "appearance.custom.previewSubscription": "Subscription",
+  "appearance.custom.previewSample": "Subscription",
   "appearance.custom.previewActive": "active",
   "appearance.custom.primaryAction": "Primary action",
   "appearance.custom.cancel": "Cancel",
   "appearance.custom.apply": "Apply accent",
-
   "security.sessions.unknownBrowser": "Unknown browser",
   "security.sessions.unknownOs": "Unknown OS",
   "security.sessions.unknownIp": "unknown ip",
@@ -114,7 +109,6 @@
   "security.sessions.meta": "{{ip}} · last activity {{lastActivity}} · expires {{expires}}",
   "security.sessions.revoking": "Revoking…",
   "security.sessions.revoke": "Revoke",
-
   "security.password.title": "Password",
   "security.password.description": "Used to sign in to this tenant. Choose a strong, unique password.",
   "security.password.recommendation": "We recommend a passphrase of 16+ characters with no reuse from other services.",
@@ -133,16 +127,13 @@
   "security.password.cancel": "Cancel",
   "security.password.updating": "Updating…",
   "security.password.update": "Update password",
-
   "security.validation.min8": "New password must be at least 8 characters.",
   "security.validation.mismatch": "Passwords don't match.",
   "security.validation.mustDiffer": "New password must differ from the current one.",
-
   "security.strength.weak": "Weak",
   "security.strength.fair": "Fair",
   "security.strength.good": "Good",
   "security.strength.strong": "Strong",
-
   "security.twoFa.title": "Two-factor authentication",
   "security.twoFa.badgeOn": "enabled",
   "security.twoFa.badgeOff": "disabled",
@@ -174,7 +165,6 @@
   "security.twoFa.disableDescription": "Two-factor is currently enabled. Confirm your password to disable — this rotates the authenticator secret, so a fresh enroll will generate a new QR code.",
   "security.twoFa.disabling": "Disabling…",
   "security.twoFa.disable": "Disable two-factor",
-
   "branding.title": "Branding",
   "branding.description": "Theme tokens consumed by your tenant's apps on sign-in. Live preview reflects the primary action with the chosen palette.",
   "branding.loadingDescription": "Loading branding…",

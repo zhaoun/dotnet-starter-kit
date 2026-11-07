@@ -11,7 +11,7 @@ using NSubstitute;
 namespace Multitenancy.Tests.Services;
 
 /// <summary>
-/// Guards that <see cref="TenantService.RenewAsync"/> derives "now" from the injected
+/// Guards that <see cref="TenantLifecycleService.RenewAsync"/> derives "now" from the injected
 /// <see cref="TimeProvider"/> (not <c>DateTime.UtcNow</c>), so the renewal stacking math is
 /// clock-controllable and consistent with the rest of the service.
 /// </summary>
@@ -21,22 +21,21 @@ public sealed class TenantServiceRenewClockTests
     private readonly IServiceProvider _serviceProvider = Substitute.For<IServiceProvider>();
     private readonly TimeProvider _clock = Substitute.For<TimeProvider>();
 
-    private TenantService CreateSut()
+    private TenantLifecycleService CreateSut()
     {
         // RefreshTenantCacheAsync resolves IEnumerable<IMultiTenantStore<...>>; return empty so it no-ops.
         _serviceProvider
             .GetService(typeof(IEnumerable<IMultiTenantStore<AppTenantInfo>>))
             .Returns(Array.Empty<IMultiTenantStore<AppTenantInfo>>());
 
-        return new TenantService(
+        return new TenantLifecycleService(
             _store,
             Options.Create(new DatabaseOptions { ConnectionString = "Host=localhost;Database=fsh;Username=x;Password=y" }),
             _serviceProvider,
             dbContext: null!,            // RenewAsync never touches the DbContext
             provisioningService: null!,  // RenewAsync never touches provisioning
             _clock,
-            Options.Create(new TenantBillingOptions()),
-            NullLogger<TenantService>.Instance);
+            NullLogger<TenantLifecycleService>.Instance);
     }
 
     [Fact]

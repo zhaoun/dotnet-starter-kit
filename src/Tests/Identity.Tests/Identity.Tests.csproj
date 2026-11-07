@@ -25,6 +25,9 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\Modules\Identity\Modules.Identity\Modules.Identity.csproj" />
+    <!-- The impersonation handlers moved out to the Identity management plane; StartImpersonationCommandHandlerTests
+         lives here because it is a unit test of Identity behaviour, regardless of which assembly ships it. -->
+    <ProjectReference Include="..\..\Modules\Identity\Modules.Identity.Management\Modules.Identity.Management.csproj" />
     <ProjectReference Include="..\..\Modules\Identity\Modules.Identity.Contracts\Modules.Identity.Contracts.csproj" />
   </ItemGroup>
 </Project>

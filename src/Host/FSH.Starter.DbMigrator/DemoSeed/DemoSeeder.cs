@@ -103,7 +103,7 @@ internal sealed class DemoSeeder
 
     /// <summary>
     /// Adds the demo tenants to the catalog if missing, then walks them through
-    /// the same <see cref="ITenantService"/> migrate + seed path the runtime
+    /// the same <see cref="ITenantDatabaseService"/> migrate + seed path the runtime
     /// uses. The provisioning service inside the migrator falls back to inline
     /// execution because Hangfire isn't running here — we get a synchronous
     /// "tenant is ready" before this method returns.
@@ -112,7 +112,7 @@ internal sealed class DemoSeeder
     {
         using var scope = _services.CreateScope();
         var tenantStore = scope.ServiceProvider.GetRequiredService<IMultiTenantStore<AppTenantInfo>>();
-        var tenantService = scope.ServiceProvider.GetRequiredService<ITenantService>();
+        var tenantService = scope.ServiceProvider.GetRequiredService<ITenantDatabaseService>();
         var tenantDb = scope.ServiceProvider.GetRequiredService<TenantDbContext>();
 
         foreach (var demo in new[] { Acme, Globex })

@@ -1,3 +1,7 @@
+// Side-effect import, and deliberately first: ES modules evaluate imports in source order, so this
+// registers the SaaS banners / nav entries / terminal routes before @/App pulls in the shared shell
+// modules that read them.
+import "@/edition.saas";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "@/App";

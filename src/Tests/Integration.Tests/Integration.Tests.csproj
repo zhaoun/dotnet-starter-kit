@@ -39,6 +39,8 @@
 
     <ItemGroup>
         <ProjectReference Include="..\..\Host\FSH.Starter.Api\FSH.Starter.Api.csproj" />
+        <!-- Owns PlatformPermissions, asserted in PermissionRegistrationTests. -->
+        <ProjectReference Include="..\..\Modules\Multitenancy\Modules.Multitenancy.Management\Modules.Multitenancy.Management.csproj" />
     </ItemGroup>
 
 </Project>

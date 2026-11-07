@@ -41,7 +41,17 @@ namespace FSH.Framework.Web;
 
 public static class Extensions
 {
-    public static IHostApplicationBuilder AddHeroPlatform(this IHostApplicationBuilder builder, Action<FshPlatformOptions>? configure = null)
+    /// <summary>
+    /// Registers the shared Core composition root services, used by every edition (SaaS and
+    /// private/on-prem). Registers only the edition-neutral system permissions
+    /// (<see cref="SystemPermissions.All"/>); SaaS-only platform permissions are registered by the
+    /// platform modules the SaaS host loads (<c>MultitenancyManagementModule</c>), so this method
+    /// never needs to name one.
+    /// </summary>
+    /// <param name="builder">The host application builder to configure.</param>
+    /// <param name="configure">Optional feature flags for the Core composition.</param>
+    /// <returns>The host application builder for method chaining.</returns>
+    public static IHostApplicationBuilder AddHeroCore(this IHostApplicationBuilder builder, Action<FshPlatformOptions>? configure = null)
     {
         ArgumentNullException.ThrowIfNull(builder);
 
@@ -219,8 +229,14 @@ public static class Extensions
         return builder;
     }
 
-
-    public static WebApplication UseHeroPlatform(this WebApplication app, Action<FshPipelineOptions>? configure = null)
+    /// <summary>
+    /// Builds the shared Core request pipeline, used by every edition. The middleware order below is
+    /// load-bearing (see <c>.agents/rules/architecture.md</c>).
+    /// </summary>
+    /// <param name="app">The application to configure.</param>
+    /// <param name="configure">Optional pipeline switches.</param>
+    /// <returns>The application for method chaining.</returns>
+    public static WebApplication UseHeroCore(this WebApplication app, Action<FshPipelineOptions>? configure = null)
     {
         ArgumentNullException.ThrowIfNull(app);
 

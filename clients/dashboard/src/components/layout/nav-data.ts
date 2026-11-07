@@ -1,13 +1,11 @@
 import {
   Activity,
-  CreditCard,
   FolderOpen,
   FolderTree,
   HeartPulse,
   LayoutDashboard,
   MessageCircle,
   Package,
-  Receipt,
   ScrollText,
   Settings,
   ShieldCheck,
@@ -16,11 +14,11 @@ import {
   Trash2,
   Users,
   UsersRound,
-  Wallet,
   Wifi,
 } from "lucide-react";
 import type { ParseKeys } from "i18next";
 import { ALL_TRASH_PERMISSIONS } from "@/lib/trash-permissions";
+import { editionSurface } from "@/lib/edition-surface";
 
 export type NavSpec = {
   to: string;
@@ -77,9 +75,9 @@ export const sections: NavSection[] = [
     items: [
       // Live activity is SSE-backed; the stream is auth-only (no permission), so no gate.
       { to: "/activity", labelKey: "nav.liveActivity", icon: Activity },
-      { to: "/subscription", labelKey: "nav.subscription", icon: CreditCard, perm: "Permissions.Billing.View" },
-      { to: "/wallet", labelKey: "nav.wallet", icon: Wallet, perm: "Permissions.Billing.View" },
-      { to: "/invoices", labelKey: "nav.invoices", icon: Receipt, perm: "Permissions.Billing.View" },
+      // Subscription / wallet / invoices come from the entry (see src/edition.saas.tsx): the billing
+      // module is not in the private build, and a shared nav table must not name routes it lacks.
+      ...(editionSurface().navExtras ?? []),
     ],
   },
   {

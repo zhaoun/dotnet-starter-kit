@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<RootNamespace>FSH.Modules.Private.Licensing</RootNamespace>
+		<AssemblyName>FSH.Modules.Private.Licensing</AssemblyName>
+		<!-- S2094: LicensingResources is the intentional empty localizer-marker type, as in every module.
+		     CA1716: the edition plane is named "Private" (FSH.Modules.Private.*), a reserved keyword in
+		     VB.NET — the same suppression the Multitenancy assemblies already carry.
+		     CA2000: the key provider hands the verifier an RSA instance it owns and disposes; CA2000 cannot
+		     follow that ownership across the interface. -->
+		<NoWarn>$(NoWarn);CA1054;CA1056;CA1716;CA2000;S2094</NoWarn>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<PackageReference Include="FluentValidation" />
+		<PackageReference Include="Mediator.Abstractions" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<!-- No Persistence, no Eventing, no Storage: this module deliberately owns no database tables and
+		     makes no outbound call of any kind. Adding either reference would buy nothing and would let the
+		     offline guarantee regress without anyone noticing. -->
+		<ProjectReference Include="..\..\..\BuildingBlocks\Core\Core.csproj" />
+		<ProjectReference Include="..\..\..\BuildingBlocks\Shared\Shared.csproj" />
+		<ProjectReference Include="..\..\..\BuildingBlocks\Web\Web.csproj" />
+		<ProjectReference Include="..\Modules.Private.Licensing.Contracts\Modules.Private.Licensing.Contracts.csproj" />
+	</ItemGroup>
+
+</Project>

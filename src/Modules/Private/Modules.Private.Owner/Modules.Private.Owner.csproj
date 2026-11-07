@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<RootNamespace>FSH.Modules.Private.Owner</RootNamespace>
+		<AssemblyName>FSH.Modules.Private.Owner</AssemblyName>
+		<!-- CA1716: the edition plane is named "Private" (FSH.Modules.Private.*), a reserved keyword in
+		     VB.NET — the same suppression the sibling private assemblies carry. -->
+		<NoWarn>$(NoWarn);CA1054;CA1056;CA1716</NoWarn>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<PackageReference Include="Mediator.Abstractions" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<!-- Deliberately narrow: this module owns no tables and opens no sockets. It reads the host's
+		     already-resolved configuration, which is why neither Persistence, Storage, Mailing nor an
+		     Npgsql reference is needed here — adding one would let a future edit start reaching services
+		     this surface has no business touching. -->
+		<ProjectReference Include="..\..\..\BuildingBlocks\Core\Core.csproj" />
+		<ProjectReference Include="..\..\..\BuildingBlocks\Shared\Shared.csproj" />
+		<ProjectReference Include="..\..\..\BuildingBlocks\Web\Web.csproj" />
+		<ProjectReference Include="..\Modules.Private.Owner.Contracts\Modules.Private.Owner.Contracts.csproj" />
+	</ItemGroup>
+
+</Project>

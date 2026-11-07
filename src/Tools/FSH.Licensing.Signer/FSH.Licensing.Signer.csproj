@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<OutputType>Exe</OutputType>
+		<RootNamespace>FSH.Licensing.Signer</RootNamespace>
+		<AssemblyName>FSH.Licensing.Signer</AssemblyName>
+		<IsPackable>false</IsPackable>
+		<IsPublishable>false</IsPublishable>
+
+		<!-- VENDOR-SIDE TOOL. It is deliberately absent from src/FSH.Private.slnx and from every
+		     published artifact: the private solution must not even be able to mint a license. It lives in
+		     this repository so the canonicalization code it signs over cannot drift from the code that
+		     verifies it — that shared internal is the whole reason for the InternalsVisibleTo on the
+		     licensing module. Keep the produced private key outside version control. -->
+		<NoWarn>$(NoWarn);CA1054;CA1056;CA1303;CA1716;S107</NoWarn>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\..\Modules\Private\Modules.Private.Licensing\Modules.Private.Licensing.csproj" />
+	</ItemGroup>
+
+</Project>

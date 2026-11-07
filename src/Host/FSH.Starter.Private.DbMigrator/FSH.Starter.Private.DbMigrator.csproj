@@ -1,0 +1,57 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>FSH.Starter.Private.DbMigrator</RootNamespace>
+    <AssemblyName>FSH.Starter.Private.DbMigrator</AssemblyName>
+    <IsPackable>false</IsPackable>
+
+    <!-- One-shot installer for the private edition: applies the CORE migrations only (the Billing
+         migrations live in FSH.Platform.Migrations.PostgreSQL, which this project does not reference),
+         upserts the single fixed tenant, and seeds Owner/User with one bootstrap owner.
+         There is no `seed-demo` verb: a customer installation must never contain acme/globex rows. -->
+
+    <ContainerUser>1654</ContainerUser>
+    <ContainerFamily>noble</ContainerFamily>
+    <ContainerRepository>fsh-private-db-migrator</ContainerRepository>
+
+    <!-- Operator-facing CLI: literal strings by design, as in the SaaS migrator. CA1716: the edition
+         plane is named "Private", a reserved keyword in VB.NET — the suppression every FSH.Modules.Private
+         assembly already carries. -->
+    <NoWarn>$(NoWarn);CA1303;CA1716</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Mediator.Abstractions" />
+    <PackageReference Include="Mediator.SourceGenerator">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\BuildingBlocks\Web\Web.csproj" />
+    <ProjectReference Include="..\..\Modules\Auditing\Modules.Auditing\Modules.Auditing.csproj" />
+    <ProjectReference Include="..\..\Modules\Catalog\Modules.Catalog\Modules.Catalog.csproj" />
+    <ProjectReference Include="..\..\Modules\Chat\Modules.Chat\Modules.Chat.csproj" />
+    <ProjectReference Include="..\..\Modules\Files\Modules.Files\Modules.Files.csproj" />
+    <ProjectReference Include="..\..\Modules\Identity\Modules.Identity\Modules.Identity.csproj" />
+    <ProjectReference Include="..\..\Modules\Multitenancy\Modules.Multitenancy\Modules.Multitenancy.csproj" />
+    <ProjectReference Include="..\..\Modules\Notifications\Modules.Notifications\Modules.Notifications.csproj" />
+    <ProjectReference Include="..\..\Modules\Private\Modules.Private.Licensing\Modules.Private.Licensing.csproj" />
+    <ProjectReference Include="..\..\Modules\Private\Modules.Private.Owner\Modules.Private.Owner.csproj" />
+    <ProjectReference Include="..\..\Modules\Tickets\Modules.Tickets\Modules.Tickets.csproj" />
+    <ProjectReference Include="..\..\Modules\Webhooks\Modules.Webhooks\Modules.Webhooks.csproj" />
+    <ProjectReference Include="..\FSH.Starter.Migrations.PostgreSQL\FSH.Starter.Migrations.PostgreSQL.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\FSH.Starter.Private.Api\appsettings.json"
+          Link="appsettings.json"
+          CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\FSH.Starter.Private.Api\appsettings.Development.json"
+          Link="appsettings.Development.json"
+          CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

@@ -35,14 +35,17 @@
   </Folder>
   <Folder Name="/Modules/Identity/">
     <Project Path="Modules/Identity/Modules.Identity.Contracts/Modules.Identity.Contracts.csproj" />
+    <Project Path="Modules/Identity/Modules.Identity.Management/Modules.Identity.Management.csproj" />
     <Project Path="Modules/Identity/Modules.Identity/Modules.Identity.csproj" Id="ebeb33cd-9cce-41b0-9bbc-43988dae9a46" />
   </Folder>
   <Folder Name="/Modules/Multitenancy/">
     <Project Path="Modules/Multitenancy/Modules.Multitenancy.Contracts/Modules.Multitenancy.Contracts.csproj" Id="61165a24-94b0-402c-9d9f-345898ce79c4" />
+    <Project Path="Modules/Multitenancy/Modules.Multitenancy.Management/Modules.Multitenancy.Management.csproj" />
     <Project Path="Modules/Multitenancy/Modules.Multitenancy/Modules.Multitenancy.csproj" Id="69bca64d-0cf5-4236-8da6-1d775aa2a1cc" />
   </Folder>
   <Folder Name="/Modules/Notifications/">
     <Project Path="Modules/Notifications/Modules.Notifications.Contracts/Modules.Notifications.Contracts.csproj" />
+    <Project Path="Modules/Notifications/Modules.Notifications.Platform/Modules.Notifications.Platform.csproj" />
     <Project Path="Modules/Notifications/Modules.Notifications/Modules.Notifications.csproj" />
   </Folder>
   <Folder Name="/Modules/Tickets/">
@@ -63,6 +66,7 @@
   </Folder>
   <!--#endif -->
   <Folder Name="/Host/Migrations/">
+    <Project Path="Host/FSH.Platform.Migrations.PostgreSQL/FSH.Platform.Migrations.PostgreSQL.csproj" />
     <Project Path="Host/FSH.Starter.Migrations.PostgreSQL/FSH.Starter.Migrations.PostgreSQL.csproj" Id="2c21903e-5dfa-47e0-82d9-1a0bd627fcbd" />
   </Folder>
   <Folder Name="/Tests/">
@@ -86,6 +90,9 @@
   <!--#if (includeTools) -->
   <Folder Name="/Tools/">
     <Project Path="Tools/CLI/FSH.CLI.csproj" />
+    <!-- Vendor-side license signer. Built here so the signing path cannot rot silently; deliberately
+         absent from FSH.Private.slnx, which is what the private image is published from. -->
+    <Project Path="Tools/FSH.Licensing.Signer/FSH.Licensing.Signer.csproj" />
   </Folder>
   <!--#endif -->
 

@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<RootNamespace>FSH.Modules.Private.Licensing.Contracts</RootNamespace>
+		<AssemblyName>FSH.Modules.Private.Licensing.Contracts</AssemblyName>
+		<!-- S2094: LicensingContractsMarker is an intentionally empty assembly-marker type (the idiom every
+		     Contracts assembly uses for Mediator/ModuleLoader discovery).
+		     CA1716: the edition plane is named "Private" (FSH.Modules.Private.*), and "Private" is a
+		     reserved keyword in VB.NET. Same suppression the Multitenancy assemblies already carry. -->
+		<NoWarn>$(NoWarn);CA1054;CA1056;CA1716;S2094</NoWarn>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<PackageReference Include="Mediator.Abstractions" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\..\..\BuildingBlocks\Core\Core.csproj" />
+		<ProjectReference Include="..\..\..\BuildingBlocks\Shared\Shared.csproj" />
+	</ItemGroup>
+
+</Project>

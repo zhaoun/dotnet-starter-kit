@@ -42,12 +42,38 @@ public class ModuleArchitectureTests
                     continue;
                 }
 
-                bool isSelfReference = string.Equals(referencedName, currentName, StringComparison.OrdinalIgnoreCase);
-                isSelfReference.ShouldBeTrue(
-                    $"Module runtime project '{currentName}' must not reference other module runtime project '{referencedName}'. " +
-                    "Only contracts or building block projects are allowed.");
+                bool isSameBoundedContext = string.Equals(
+                    BoundedContextOf(referencedName),
+                    BoundedContextOf(currentName),
+                    StringComparison.OrdinalIgnoreCase);
+                isSameBoundedContext.ShouldBeTrue(
+                    $"Module runtime project '{currentName}' must not reference another bounded context's runtime project '{referencedName}'. " +
+                    "Only contracts or building block projects are allowed across a bounded-context boundary.");
             }
         }
+    }
+
+    /// <summary>
+    /// A bounded context may be split into a core half (<c>Modules.X</c>) and a platform half
+    /// (<c>Modules.X.Management</c> / <c>Modules.X.Platform</c>) so an on-prem host can omit the vendor
+    /// control plane from its binaries entirely. Those halves deliberately share one DbContext, one
+    /// domain model and one localization catalog, so they may reference each other. This rule protects
+    /// the boundary BETWEEN contexts, never a split within one — hence comparing the context segment
+    /// (<c>Multitenancy</c>) instead of the whole project name.
+    /// </summary>
+    private static string BoundedContextOf(string projectName)
+    {
+        const string Prefix = "Modules.";
+
+        if (!projectName.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase))
+        {
+            return projectName;
+        }
+
+        string remainder = projectName[Prefix.Length..];
+        int separator = remainder.IndexOf('.', StringComparison.Ordinal);
+
+        return separator < 0 ? remainder : remainder[..separator];
     }
 
     private static string GetSolutionRoot()

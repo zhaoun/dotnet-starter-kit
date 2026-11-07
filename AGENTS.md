@@ -73,6 +73,56 @@ dotnet run --project src/Host/FSH.Starter.DbMigrator -- list-pending
 
 **Ports:** API 7030 (https)/5030 (http) · admin 5173 · dashboard 5174 · Postgres 5432 · pgAdmin 5050 · Valkey 6379 · RustFS 9000/9001 (S3 API/console).
 
+## Delivery planes
+
+The same core ships twice. Which plane a thing belongs to is decided by **which project references it**,
+never by a runtime flag, never by `#if`, and never by hiding platform code inside the private binary.
+
+| Plane | Projects | Ships in |
+|---|---|---|
+| **Core** | `Modules.{Identity,Multitenancy,Auditing,Files,Webhooks,Catalog,Tickets,Chat,Notifications}` (+ Contracts), all `BuildingBlocks`, `FSH.Starter.Migrations.PostgreSQL` | both |
+| **Platform** (SaaS only) | `Modules.Billing*`, `Modules.Multitenancy.Management`, `Modules.Identity.Management`, `Modules.Notifications.Platform`, `FSH.Platform.Migrations.PostgreSQL` | `FSH.Starter.Api` only |
+| **Private** (on-prem only) | `Modules.Private.Licensing*`, `Modules.Private.Owner*`, `FSH.Starter.Private.Api`, `FSH.Starter.Private.DbMigrator` | `FSH.Private.slnx` only |
+
+Rules that keep that true (all machine-checked — `src/Tests/Private.Tests` and
+`clients/dashboard/scripts/check-private-bundle.mjs` fail the build on a violation):
+
+1. **`FSH.Private.slnx` is the build boundary.** Anything listed there is compiled and delivered. The vendor
+   signing tool (`src/Tools/FSH.Licensing.Signer`) is in `FSH.Starter.slnx` and never there.
+2. **Naming is load-bearing.** A split-off half keeps the parent's namespaces and the `FSH.Modules.*`
+   assembly prefix — `.Core` is forbidden in a namespace (`LayerDependencyTests` treats `.Core.` as the
+   domain layer and bans EF/data dependencies in it), and an assembly outside the prefix escapes every
+   architecture rule silently. Suffix used today: `.Management` / `.Platform`.
+3. **Two halves of one bounded context may reference each other; two contexts still may not.**
+   `ModuleArchitectureTests` allows the same-module pair (e.g. `Modules.Multitenancy.Management` →
+   `Modules.Multitenancy`) and forbids everything else.
+4. **Migrations split by plane.** Core assembly `FSH.Starter.Migrations.PostgreSQL` (name is historical —
+   it is the *shared* set) serves every context except Billing, which pins
+   `FSH.Platform.Migrations.PostgreSQL` through `AddHeroDbContext<T>(migrationsAssembly)`.
+5. **Seeding is named by the host, not chosen by a module**: the SaaS hosts register `SaasIdentitySeedPolicy`
+   (root/Admin/Basic), the private hosts register `PrivateIdentitySeedPolicy` (Owner/User). `IdentityModule`
+   fails fast when nothing is registered.
+6. **The private edition keeps the tenant table and `tenant_id`** and runs one fixed tenant. It hides the
+   concept in the UI only; `/api/v1/tenants` theme + status endpoints stay core. Tenant administration,
+   expiry middleware and the expiry job are platform.
+7. **Frontend**: `npm run build:private` in `clients/dashboard` produces `dist.private` from
+   `main.private.tsx` → `routes.private.tsx`. Shared modules must not statically import the SaaS route
+   table or the billing banner — edition-specific pieces are handed to the shared shell by the entry
+   through `src/lib/edition-surface.ts` (set by `src/edition.saas.tsx`, absent in the private entry).
+
+`AddHeroPlatform`/`UseHeroPlatform` no longer exist: both hosts call `AddHeroCore`/`UseHeroCore`, and the
+platform modules contribute their own permissions and endpoints when they are loaded.
+
+## Delivery-plane quick checks
+
+```bash
+dotnet build src/FSH.Starter.slnx && dotnet test src/Tests/Private.Tests/Private.Tests.csproj   # SaaS + isolation
+dotnet build src/FSH.Private.slnx                                                               # private graph builds alone
+dotnet run --project src/Host/FSH.Starter.Private.Api -- --dump-endpoints                        # route surface, no DB
+cd clients/dashboard && npm run build:private                                                   # bundle scan
+pwsh -File deploy/private/build-private-release.ps1 -Version <x.y.z>                            # publish + artifact scan + manifest
+```
+
 <!--#if (includeTools) -->
 ## Branching & PRs
 

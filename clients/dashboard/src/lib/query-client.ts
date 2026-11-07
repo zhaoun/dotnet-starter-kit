@@ -4,34 +4,39 @@ import {
   isImpersonationRevokedError,
   isTenantDeactivatedError,
 } from "@/lib/api-client";
-import { router } from "@/routes";
+import { editionSurface } from "@/lib/edition-surface";
 
-const TENANT_DEACTIVATED_PATH = "/tenant-deactivated";
-const IMPERSONATION_ENDED_PATH = "/impersonation-ended";
-
-// Both terminal states share the same shape: once they trip, *every* request
-// fails the same way, so this hook fires from many queries/mutations at once.
-// We route from the first occurrence and no-op the rest by guarding on the
-// current location. Navigation goes through the data router instance directly
-// because this runs outside React. The dead token is intentionally NOT cleared
-// here — clearing flips isAuthenticated false and lets ProtectedRoute race us
-// to /login; the terminal pages clear it on their "Back to sign in" action.
+// The terminal-route paths and the router arrive from the entry via configureEditionSurface, not from an
+// import: this module is shared by both entries, and statically importing `@/routes` dragged the whole
+// SaaS route table — including every billing screen — into the private bundle.
 function handleGlobalError(error: unknown) {
+  const surface = editionSurface();
+  const routes = surface.terminalRoutes ?? {};
+  const current = surface.getCurrentPath?.();
+  if (!surface.navigate || current === undefined) return;
+
+  // Both terminal states share the same shape: once they trip, *every* request fails the same way, so
+  // this hook fires from many queries/mutations at once. We route from the first occurrence and no-op the
+  // rest by guarding on the current location. The dead token is intentionally NOT cleared here — clearing
+  // flips isAuthenticated false and lets ProtectedRoute race us to /login; the terminal pages clear it on
+  // their "Back to sign in" action.
   if (isTenantDeactivatedError(error)) {
-    if (router.state.location.pathname === TENANT_DEACTIVATED_PATH) return;
-    void router.navigate(TENANT_DEACTIVATED_PATH, { replace: true });
+    const path = routes.tenantDeactivated;
+    if (!path || current === path) return;
+    surface.navigate(path, { replace: true });
     return;
   }
 
   if (isImpersonationRevokedError(error)) {
-    if (router.state.location.pathname === IMPERSONATION_ENDED_PATH) return;
+    const path = routes.impersonationEnded;
+    if (!path || current === path) return;
     // Surface the dev-only rejection reason on the page when present; prod
     // blanks it, so the page copy must stand on its own without it.
     const reason =
       error instanceof ApiRequestError && typeof error.problem?.reason === "string"
         ? error.problem.reason
         : undefined;
-    void router.navigate(IMPERSONATION_ENDED_PATH, { replace: true, state: { reason } });
+    surface.navigate(path, { replace: true, state: { reason } });
   }
 }
 

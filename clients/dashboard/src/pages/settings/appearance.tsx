@@ -526,7 +526,7 @@ function CustomAccentDialog({
             >
               <div className="flex items-center justify-between">
                 <span className="text-[12.5px] font-medium tracking-tight">
-                  {t("appearance.custom.previewSubscription")} <span className="font-mono text-[10.5px] text-[var(--color-muted-foreground)]">· {t("appearance.custom.previewActive")}</span>
+                  {t("appearance.custom.previewSample")} <span className="font-mono text-[10.5px] text-[var(--color-muted-foreground)]">· {t("appearance.custom.previewActive")}</span>
                 </span>
                 <span
                   aria-hidden

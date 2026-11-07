@@ -20,10 +20,6 @@ using FSH.Modules.Identity.Features.v1.Groups.GetGroupMembers;
 using FSH.Modules.Identity.Features.v1.Groups.GetGroups;
 using FSH.Modules.Identity.Features.v1.Groups.RemoveUserFromGroup;
 using FSH.Modules.Identity.Features.v1.Groups.UpdateGroup;
-using FSH.Modules.Identity.Features.v1.Impersonation.EndImpersonation;
-using FSH.Modules.Identity.Features.v1.Impersonation.GetImpersonationGrants;
-using FSH.Modules.Identity.Features.v1.Impersonation.RevokeImpersonationGrant;
-using FSH.Modules.Identity.Features.v1.Impersonation.StartImpersonation;
 using FSH.Modules.Identity.Features.v1.Permissions.GetPermissionCatalog;
 using FSH.Modules.Identity.Features.v1.Roles;
 using FSH.Modules.Identity.Features.v1.Roles.DeleteRole;
@@ -83,10 +79,17 @@ public class IdentityModule : IModule
     {
         ArgumentNullException.ThrowIfNull(builder);
 
+        // The core plane's permission set. The impersonation-grant entries are the
+        // Modules.Identity.Management half's to register (IdentityPermissions.Management), so a
+        // private build that omits that assembly never advertises permissions it cannot serve.
         FSH.Framework.Shared.Constants.PermissionConstants.Register(
-            FSH.Modules.Identity.Contracts.Authorization.IdentityPermissions.All);
+            FSH.Modules.Identity.Contracts.Authorization.IdentityPermissions.Core);
 
         var services = builder.Services;
+        // Identity has no built-in seed shape of its own: the composition root must register exactly
+        // one IIdentitySeedPolicy (SaasIdentitySeedPolicy or PrivateIdentitySeedPolicy). Registered
+        // first so the host fails on the missing decision before anything else starts working.
+        services.AddHostedService<IdentitySeedPolicyStartupValidator>();
         services.Configure<PermissionSyncOptions>(builder.Configuration.GetSection(PermissionSyncOptions.SectionName));
         services.AddScoped<RolePermissionSyncer>();
         services.AddHostedService<RolePermissionSyncHostedService>();
@@ -97,7 +100,6 @@ public class IdentityModule : IModule
         services.AddScoped<IRequestContextService, RequestContextService>();
         services.AddScoped<IRequestContext>(sp => sp.GetRequiredService<IRequestContextService>());
         services.AddScoped<ITokenService, TokenService>();
-        services.AddScoped<IImpersonationGrantService, ImpersonationGrantService>();
 
         // User services - focused single-responsibility services
         services.AddTransient<IUserRegistrationService, UserRegistrationService>();
@@ -253,11 +255,8 @@ public class IdentityModule : IModule
         // user groups
         group.MapGetUserGroupsEndpoint();
 
-        // impersonation
-        group.MapStartImpersonationEndpoint();
-        group.MapEndImpersonationEndpoint();
-        group.MapGetImpersonationGrantsEndpoint();
-        group.MapRevokeImpersonationGrantEndpoint();
+        // impersonation lives in Modules.Identity.Management (SaaS-only vendor surface), mapped by
+        // IdentityManagementModule into this same versioned group.
 
         // two-factor authentication (TOTP)
         group.MapEnrollTwoFactorEndpoint();

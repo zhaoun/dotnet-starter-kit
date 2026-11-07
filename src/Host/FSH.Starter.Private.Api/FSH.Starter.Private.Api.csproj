@@ -1,0 +1,63 @@
+﻿<Project Sdk="Microsoft.NET.Sdk.Web">
+
+	<PropertyGroup>
+		<RootNamespace>FSH.Starter.Private.Api</RootNamespace>
+		<AssemblyName>FSH.Starter.Private.Api</AssemblyName>
+		<IsPackable>false</IsPackable>
+
+		<!-- Private/on-prem composition root. The SaaS-only assemblies (Modules.Billing*,
+		     Modules.*.Management, Modules.Notifications.Platform, FSH.Platform.Migrations.PostgreSQL)
+		     are NOT referenced, which is what makes "the vendor control plane is not in the artifact"
+		     a build fact rather than a runtime switch. -->
+
+		<ContainerPort>8080</ContainerPort>
+		<ContainerUser>1654</ContainerUser>
+		<ContainerFamily>noble</ContainerFamily>
+		<ContainerRepository>fsh-private-api</ContainerRepository>
+
+		<!-- Same invariant-culture reasoning as the SaaS API: the chiseled runtime ships without ICU.
+		     CA1716: the edition plane is named "Private", a reserved keyword in VB.NET. -->
+		<PredefinedCulturesOnly>false</PredefinedCulturesOnly>
+		<NoWarn>$(NoWarn);CA1716</NoWarn>
+		<!-- CA1812/CA1822/S1186 are suppressed for one file's sake: RecordingRecurringJobManager is an
+		     inspection-only no-op sink for the endpoint dump, so its members are deliberately empty,
+		     instance-free and DI-activated rather than named. Making it "compliant" would mean adding
+		     state it must not have. -->
+		<NoWarn>$(NoWarn);CA1812;CA1822;S1186</NoWarn>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<PackageReference Include="Microsoft.EntityFrameworkCore.Design">
+			<PrivateAssets>all</PrivateAssets>
+			<IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+		</PackageReference>
+		<PackageReference Include="Mediator.Abstractions" />
+		<PackageReference Include="Mediator.SourceGenerator">
+			<PrivateAssets>all</PrivateAssets>
+			<IncludeAssets>runtime; build; native; contentfiles; analyzers</IncludeAssets>
+		</PackageReference>
+	</ItemGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\..\BuildingBlocks\Web\Web.csproj" />
+		<ProjectReference Include="..\..\Modules\Auditing\Modules.Auditing\Modules.Auditing.csproj" />
+		<ProjectReference Include="..\..\Modules\Catalog\Modules.Catalog\Modules.Catalog.csproj" />
+		<ProjectReference Include="..\..\Modules\Chat\Modules.Chat\Modules.Chat.csproj" />
+		<ProjectReference Include="..\..\Modules\Files\Modules.Files\Modules.Files.csproj" />
+		<ProjectReference Include="..\..\Modules\Identity\Modules.Identity\Modules.Identity.csproj" />
+		<ProjectReference Include="..\..\Modules\Multitenancy\Modules.Multitenancy\Modules.Multitenancy.csproj" />
+		<ProjectReference Include="..\..\Modules\Notifications\Modules.Notifications\Modules.Notifications.csproj" />
+		<ProjectReference Include="..\..\Modules\Private\Modules.Private.Licensing\Modules.Private.Licensing.csproj" />
+		<ProjectReference Include="..\..\Modules\Private\Modules.Private.Licensing.Contracts\Modules.Private.Licensing.Contracts.csproj" />
+		<ProjectReference Include="..\..\Modules\Private\Modules.Private.Owner\Modules.Private.Owner.csproj" />
+		<ProjectReference Include="..\..\Modules\Private\Modules.Private.Owner.Contracts\Modules.Private.Owner.Contracts.csproj" />
+		<ProjectReference Include="..\..\Modules\Tickets\Modules.Tickets\Modules.Tickets.csproj" />
+		<ProjectReference Include="..\..\Modules\Webhooks\Modules.Webhooks\Modules.Webhooks.csproj" />
+		<ProjectReference Include="..\FSH.Starter.Migrations.PostgreSQL\FSH.Starter.Migrations.PostgreSQL.csproj" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<Folder Include="wwwroot\uploads\" />
+	</ItemGroup>
+
+</Project>

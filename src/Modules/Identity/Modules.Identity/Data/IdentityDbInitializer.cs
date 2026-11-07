@@ -2,6 +2,7 @@ using Finbuckle.MultiTenant.Abstractions;
 using FSH.Framework.Persistence;
 using FSH.Framework.Shared.Constants;
 using FSH.Framework.Shared.Multitenancy;
+using FSH.Modules.Identity.Authorization;
 using FSH.Modules.Identity.Domain;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -17,6 +18,7 @@ internal sealed class IdentityDbInitializer(
     UserManager<FshUser> userManager,
     TimeProvider timeProvider,
     IMultiTenantContextAccessor<AppTenantInfo> multiTenantContextAccessor,
+    IIdentitySeedPolicy seedPolicy,
     ITenantInitialPasswordBuffer passwordBuffer,
     IConfiguration configuration) : IDbInitializer
 {
@@ -41,8 +43,11 @@ internal sealed class IdentityDbInitializer(
 
     private async Task SeedRolesAsync(CancellationToken cancellationToken = default)
     {
-        foreach (string roleName in RoleConstants.DefaultRoles)
+        bool isRootTenant = multiTenantContextAccessor.MultiTenantContext.TenantInfo?.Id == MultitenancyConstants.Root.Id;
+
+        foreach (IdentitySeedRole seedRole in seedPolicy.Roles)
         {
+            string roleName = seedRole.Name;
             if (await roleManager.Roles.SingleOrDefaultAsync(r => r.Name == roleName, cancellationToken)
                 is not FshRole role)
             {
@@ -51,19 +56,11 @@ internal sealed class IdentityDbInitializer(
                 await roleManager.CreateAsync(role);
             }
 
-            // Assign permissions
-            if (roleName == RoleConstants.Basic)
+            // Assign permissions — one write per grant batch, in the order the policy lists them, so
+            // a root-only batch stays a separate save from the base batch exactly as before.
+            foreach (IdentitySeedPermissionGrant grant in seedRole.Grants)
             {
-                await AssignPermissionsToRoleAsync(context, PermissionConstants.Basic, role, cancellationToken);
-            }
-            else if (roleName == RoleConstants.Admin)
-            {
-                await AssignPermissionsToRoleAsync(context, PermissionConstants.Admin, role, cancellationToken);
-
-                if (multiTenantContextAccessor.MultiTenantContext.TenantInfo?.Id == MultitenancyConstants.Root.Id)
-                {
-                    await AssignPermissionsToRoleAsync(context, PermissionConstants.Root, role, cancellationToken);
-                }
+                await AssignPermissionsToRoleAsync(context, grant.Resolve(isRootTenant), role, cancellationToken);
             }
         }
     }
@@ -120,68 +117,58 @@ internal sealed class IdentityDbInitializer(
             return;
         }
 
-        // Seed "All Users" default group - all new users are automatically added to this group
-        const string allUsersGroupName = "All Users";
-        var allUsersGroup = await context.Groups
-            .AsNoTracking()
-            .FirstOrDefaultAsync(g => g.Name == allUsersGroupName && g.IsSystemGroup, cancellationToken);
-
-        if (allUsersGroup is null)
+        // Seed the policy's system groups. "All Users" is the default group every new user lands in;
+        // "Administrators" is operator-locked and bound to a built-in role below.
+        var seededGroups = new List<(IdentitySeedGroup Definition, Group Group)>();
+        foreach (IdentitySeedGroup definition in seedPolicy.Groups)
         {
-            allUsersGroup = Group.Create(
-                name: allUsersGroupName,
-                description: "Default group for all users. New users are automatically added to this group.",
-                isDefault: true,
-                isSystemGroup: true,
-                createdBy: "System");
+            var group = await context.Groups
+                .AsNoTracking()
+                .FirstOrDefaultAsync(g => g.Name == definition.Name && g.IsSystemGroup, cancellationToken);
 
-            await context.Groups.AddAsync(allUsersGroup, cancellationToken);
-            if (logger.IsEnabled(LogLevel.Information))
+            if (group is null)
             {
-                logger.LogInformation("Seeding '{GroupName}' system group for '{TenantId}' Tenant.", allUsersGroupName, tenantId);
+                group = Group.Create(
+                    name: definition.Name,
+                    description: definition.Description,
+                    isDefault: definition.IsDefault,
+                    isSystemGroup: definition.IsSystemGroup,
+                    createdBy: "System");
+
+                await context.Groups.AddAsync(group, cancellationToken);
+                if (logger.IsEnabled(LogLevel.Information))
+                {
+                    logger.LogInformation("Seeding '{GroupName}' system group for '{TenantId}' Tenant.", definition.Name, tenantId);
+                }
             }
-        }
 
-        // Seed "Administrators" group with Admin role
-        const string administratorsGroupName = "Administrators";
-        var administratorsGroup = await context.Groups
-            .AsNoTracking()
-            .FirstOrDefaultAsync(g => g.Name == administratorsGroupName && g.IsSystemGroup, cancellationToken);
-
-        if (administratorsGroup is null)
-        {
-            administratorsGroup = Group.Create(
-                name: administratorsGroupName,
-                description: "System group for administrators with full administrative privileges.",
-                isDefault: false,
-                isSystemGroup: true,
-                createdBy: "System");
-
-            await context.Groups.AddAsync(administratorsGroup, cancellationToken);
-            if (logger.IsEnabled(LogLevel.Information))
-            {
-                logger.LogInformation("Seeding '{GroupName}' system group for '{TenantId}' Tenant.", administratorsGroupName, tenantId);
-            }
+            seededGroups.Add((definition, group));
         }
 
         await context.SaveChangesAsync(cancellationToken);
 
-        // Assign Admin role to Administrators group
-        var adminRole = await roleManager.FindByNameAsync(RoleConstants.Admin);
-        if (adminRole is not null)
+        // Bind each group that declares a role (the Administrators group → the super role).
+        foreach ((IdentitySeedGroup definition, Group group) in seededGroups)
         {
-            var existingGroupRole = await context.GroupRoles
-                .AsNoTracking()
-                .FirstOrDefaultAsync(gr => gr.GroupId == administratorsGroup.Id && gr.RoleId == adminRole.Id, cancellationToken);
-
-            if (existingGroupRole is null)
+            if (definition.RoleName is string boundRoleName)
             {
-                context.GroupRoles.Add(GroupRole.Create(administratorsGroup.Id, adminRole.Id));
-
-                await context.SaveChangesAsync(cancellationToken);
-                if (logger.IsEnabled(LogLevel.Information))
+                var boundRole = await roleManager.FindByNameAsync(boundRoleName);
+                if (boundRole is not null)
                 {
-                    logger.LogInformation("Assigned Admin role to '{GroupName}' group for '{TenantId}' Tenant.", administratorsGroupName, tenantId);
+                    var existingGroupRole = await context.GroupRoles
+                        .AsNoTracking()
+                        .FirstOrDefaultAsync(gr => gr.GroupId == group.Id && gr.RoleId == boundRole.Id, cancellationToken);
+
+                    if (existingGroupRole is null)
+                    {
+                        context.GroupRoles.Add(GroupRole.Create(group.Id, boundRole.Id));
+
+                        await context.SaveChangesAsync(cancellationToken);
+                        if (logger.IsEnabled(LogLevel.Information))
+                        {
+                            logger.LogInformation("Assigned Admin role to '{GroupName}' group for '{TenantId}' Tenant.", definition.Name, tenantId);
+                        }
+                    }
                 }
             }
         }
@@ -189,6 +176,13 @@ internal sealed class IdentityDbInitializer(
 
     private async Task SeedAdminUserAsync(CancellationToken cancellationToken = default)
     {
+        // A policy without a bootstrap administrator seeds no user at all — the operator provisions
+        // accounts through the tenant's own flow.
+        if (seedPolicy.Administrator is not IdentitySeedAdministrator administrator)
+        {
+            return;
+        }
+
         if (string.IsNullOrWhiteSpace(multiTenantContextAccessor.MultiTenantContext.TenantInfo?.Id) || string.IsNullOrWhiteSpace(multiTenantContextAccessor.MultiTenantContext.TenantInfo?.AdminEmail))
         {
             return;
@@ -197,11 +191,13 @@ internal sealed class IdentityDbInitializer(
         if (await userManager.Users.FirstOrDefaultAsync(u => u.Email == multiTenantContextAccessor.MultiTenantContext.TenantInfo.AdminEmail, cancellationToken)
             is not FshUser adminUser)
         {
-            string adminUserName = $"{multiTenantContextAccessor.MultiTenantContext.TenantInfo?.Id.Trim()}.{RoleConstants.Admin}".ToUpperInvariant();
+            string adminUserName = administrator.GetUserName(
+                multiTenantContextAccessor.MultiTenantContext.TenantInfo.Id,
+                seedPolicy.SuperRoleName);
             adminUser = new FshUser
             {
                 FirstName = multiTenantContextAccessor.MultiTenantContext.TenantInfo?.Id.Trim().ToUpperInvariant(),
-                LastName = RoleConstants.Admin,
+                LastName = seedPolicy.SuperRoleName,
                 Email = multiTenantContextAccessor.MultiTenantContext.TenantInfo?.AdminEmail,
                 UserName = adminUserName,
                 EmailConfirmed = true,
@@ -234,13 +230,13 @@ internal sealed class IdentityDbInitializer(
         }
 
         // Assign role to user
-        if (!await userManager.IsInRoleAsync(adminUser, RoleConstants.Admin))
+        if (!await userManager.IsInRoleAsync(adminUser, seedPolicy.SuperRoleName))
         {
             if (logger.IsEnabled(LogLevel.Information))
             {
                 logger.LogInformation("Assigning Admin Role to Admin User for '{TenantId}' Tenant.", multiTenantContextAccessor.MultiTenantContext.TenantInfo?.Id);
             }
-            await userManager.AddToRoleAsync(adminUser, RoleConstants.Admin);
+            await userManager.AddToRoleAsync(adminUser, seedPolicy.SuperRoleName);
         }
     }
 

@@ -7,6 +7,7 @@ import { RouteError } from "@/components/route-error";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/cn";
 import { loadNamespaces, type LazyNamespace } from "@/i18n";
+import { extendEditionSurface } from "@/lib/edition-surface";
 
 // ─────────────────────────────────────────────────────────────────────────
 // Lazy route boundaries
@@ -223,3 +224,12 @@ export const router = createBrowserRouter([
   },
   { path: "*", element: withSuspense(<NotFoundPage />) },
 ]);
+
+// The global error hook in lib/query-client.ts runs outside React and must not import this module
+// statically — the shared code would then drag every route in this table into any bundle that touches it.
+extendEditionSurface({
+  navigate: (to, options) => {
+    void router.navigate(to, options);
+  },
+  getCurrentPath: () => router.state.location.pathname,
+});

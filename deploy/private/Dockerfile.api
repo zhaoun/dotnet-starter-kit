@@ -1,0 +1,38 @@
+# syntax=docker/dockerfile:1
+# Private / on-prem API image, assembled FROM THE PUBLISH OUTPUT of
+# deploy/private/build-private-release.ps1 — not from source.
+#
+# That ordering is the point: nothing in this image can be a source file, a PDB, an XML doc, a source map
+# or the .NET SDK, because this build never sees a repository — it sees the folder the release script
+# already scanned and rejected those artifacts from. The build context is `artifacts/private/api`, which is
+# also small enough that an accidental `COPY .` cannot leak the repo.
+#
+# Build (from the repository root, after the release script has run):
+#   docker build -f deploy/private/Dockerfile.api -t fsh-private-api:<version> .
+# The chiseled base carries no shell and no package manager, which is the whole surface area.
+
+FROM mcr.microsoft.com/dotnet/nightly/aspnet:10.0-noble-chiseled-extra
+
+# Non-root, matching the SaaS container's uid so the same volume policies apply.
+USER 1654
+WORKDIR /app
+
+ENV DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=true \
+    DOTNET_gcServer=0 \
+    ASPNETCORE_URLS=http://+:8080
+
+# PredefinedCulturesOnly=false is set in the project: resource lookup goes by culture NAME, which works
+# without ICU, and formatting is pinned to InvariantCulture by the localization middleware.
+COPY --chown=1654:1654 artifacts/private/api/ /app/
+
+# The data directory holds deployment-id.txt and license.json. It MUST be a volume: the deployment id is
+# generated once and a licence is signed for it, so an ephemeral filesystem would silently re-license the
+# box as an unknown deployment on every container replace.
+ENV PrivateOptions__DataDirectory=/data
+VOLUME ["/data"]
+
+EXPOSE 8080
+
+# No HEALTHCHECK here on purpose: the chiseled base ships no shell and no curl. Readiness lives where it
+# is actually consumed — /health/ready on the API, asserted by the orchestrator's probe.
+ENTRYPOINT ["/app/FSH.Starter.Private.Api"]

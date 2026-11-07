@@ -9,7 +9,7 @@ using Microsoft.Extensions.Options;
 namespace Framework.Tests.Web;
 
 /// <summary>
-/// Pins the TrustedProxyOptions -> ForwardedHeadersOptions binding that AddHeroPlatform registers: which
+/// Pins the TrustedProxyOptions -> ForwardedHeadersOptions binding that AddHeroCore registers: which
 /// upstreams end up trusted, that an unconfigured section keeps the framework's loopback-only default, and
 /// that a malformed entry surfaces a message naming the offending setting rather than a bare FormatException.
 /// </summary>
@@ -26,7 +26,7 @@ public sealed class TrustedProxyOptionsBindingTests
             DisableDefaults = true,
         });
         builder.Configuration.AddInMemoryCollection(settings);
-        builder.AddHeroPlatform();
+        builder.AddHeroCore();
 
         using var provider = builder.Services.BuildServiceProvider();
         return provider.GetRequiredService<IOptions<ForwardedHeadersOptions>>().Value;

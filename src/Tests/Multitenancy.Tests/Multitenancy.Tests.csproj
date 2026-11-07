@@ -26,6 +26,7 @@
 	</ItemGroup>
 	<ItemGroup>
 	  <ProjectReference Include="..\..\Modules\Multitenancy\Modules.Multitenancy\Modules.Multitenancy.csproj" />
+	  <ProjectReference Include="..\..\Modules\Multitenancy\Modules.Multitenancy.Management\Modules.Multitenancy.Management.csproj" />
 	  <ProjectReference Include="..\..\Modules\Multitenancy\Modules.Multitenancy.Contracts\Modules.Multitenancy.Contracts.csproj" />
 	</ItemGroup>
 </Project>

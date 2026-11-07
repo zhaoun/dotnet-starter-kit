@@ -8,6 +8,7 @@ using FSH.Modules.Auditing;
 using FSH.Modules.Billing;
 using FSH.Modules.Catalog;
 using FSH.Modules.Identity;
+using FSH.Modules.Identity.Authorization;
 using FSH.Modules.Identity.Contracts.v1.Tokens.TokenGeneration;
 using FSH.Modules.Identity.Features.v1.Tokens.TokenGeneration;
 using FSH.Modules.Multitenancy;
@@ -102,13 +103,18 @@ builder.Services.AddMediator(o =>
         typeof(FSH.Modules.Chat.ChatModule),
         typeof(FSH.Modules.Notifications.Contracts.v1.Commands.MarkNotificationReadCommand),
         typeof(FSH.Modules.Notifications.NotificationsModule),
+        typeof(FSH.Modules.Notifications.Platform.NotificationsPlatformModule),
+        typeof(FSH.Modules.Identity.Management.IdentityManagementModule),
+        typeof(FSH.Modules.Multitenancy.Management.MultitenancyManagementModule),
     ];
 });
 
 var moduleAssemblies = new Assembly[]
 {
     typeof(IdentityModule).Assembly,
+    typeof(FSH.Modules.Identity.Management.IdentityManagementModule).Assembly,
     typeof(MultitenancyModule).Assembly,
+    typeof(FSH.Modules.Multitenancy.Management.MultitenancyManagementModule).Assembly,
     typeof(AuditingModule).Assembly,
     typeof(FSH.Modules.Files.FilesModule).Assembly,
     typeof(WebhooksModule).Assembly,
@@ -117,11 +123,16 @@ var moduleAssemblies = new Assembly[]
     typeof(TicketsModule).Assembly,
     typeof(FSH.Modules.Chat.ChatModule).Assembly,
     typeof(FSH.Modules.Notifications.NotificationsModule).Assembly,
+    typeof(FSH.Modules.Notifications.Platform.NotificationsPlatformModule).Assembly,
 };
 
 // Disable runtime-only concerns; persistence + multitenancy stay on so DbInitializers resolve. Caching
 // stays on because some modules' ctor wiring touches IDistributedCache (in-memory fallback if no Redis).
-builder.AddHeroPlatform(o =>
+// The SaaS edition seeds the root/Admin/Basic role set; the private/on-prem migrator registers
+// PrivateIdentitySeedPolicy instead.
+builder.Services.AddScoped<IIdentitySeedPolicy, SaasIdentitySeedPolicy>();
+
+builder.AddHeroCore(o =>
 {
     o.EnableOpenTelemetry = false;
     o.EnableCors = false;
@@ -248,7 +259,7 @@ try
     if (!cli.CatalogOnly && cli.Command != "seed-demo")
     {
         var tenantStore = host.Services.GetRequiredService<IMultiTenantStore<AppTenantInfo>>();
-        var tenantService = host.Services.GetRequiredService<ITenantService>();
+        var tenantService = host.Services.GetRequiredService<ITenantDatabaseService>();
 
         var allTenants = (await tenantStore.GetAllAsync().ConfigureAwait(false)).ToList();
         var tenants = string.IsNullOrEmpty(cli.Tenant)

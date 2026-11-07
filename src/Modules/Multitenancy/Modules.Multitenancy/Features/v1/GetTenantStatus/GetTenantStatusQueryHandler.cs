@@ -5,7 +5,7 @@ using Mediator;
 
 namespace FSH.Modules.Multitenancy.Features.v1.GetTenantStatus;
 
-public sealed class GetTenantStatusQueryHandler(ITenantService tenantService)
+public sealed class GetTenantStatusQueryHandler(ITenantQueryService tenantService)
     : IQueryHandler<GetTenantStatusQuery, TenantStatusDto>
 {
     public async ValueTask<TenantStatusDto> Handle(GetTenantStatusQuery query, CancellationToken cancellationToken)
