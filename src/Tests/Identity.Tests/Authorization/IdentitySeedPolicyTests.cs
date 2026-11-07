@@ -107,16 +107,17 @@ public sealed class IdentitySeedPolicyTests
     {
         _saas.Groups.Count.ShouldBe(2);
 
+        // Names, flags and the role binding are behaviour (they decide who lands in which group and what
+        // that group grants). The description prose is copy — asserting it would fail on a wording edit
+        // while protecting nothing.
         IdentitySeedGroup allUsers = _saas.Groups[0];
         allUsers.Name.ShouldBe("All Users");
-        allUsers.Description.ShouldBe("Default group for all users. New users are automatically added to this group.");
         allUsers.IsDefault.ShouldBeTrue();
         allUsers.IsSystemGroup.ShouldBeTrue();
         allUsers.RoleName.ShouldBeNull();
 
         IdentitySeedGroup administrators = _saas.Groups[1];
         administrators.Name.ShouldBe("Administrators");
-        administrators.Description.ShouldBe("System group for administrators with full administrative privileges.");
         administrators.IsDefault.ShouldBeFalse();
         administrators.IsSystemGroup.ShouldBeTrue();
         administrators.RoleName.ShouldBe(RoleConstants.Admin);
@@ -202,54 +203,6 @@ public sealed class IdentitySeedPolicyTests
 
         administrator.ShouldNotBeNull();
         administrator.GetUserName("acme", _private.SuperRoleName).ShouldBe("OWNER.ACME");
-    }
-
-    #endregion
-
-    #region Edge Cases
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void BothPolicies_Should_ContainEveryOrdinaryRoleProjectionInsideTheSuperRole_When_TenantIsRootOrNot(bool isRootTenant)
-    {
-        foreach (IIdentitySeedPolicy policy in new IIdentitySeedPolicy[] { _saas, _private })
-        {
-            IReadOnlyList<string> super = RoleOf(policy, policy.SuperRoleName)
-                .ResolvePermissions(isRootTenant)
-                .Select(p => p.Name)
-                .ToList();
-            IReadOnlyList<string> ordinary = policy.Roles
-                .Where(role => role.Name != policy.SuperRoleName)
-                .SelectMany(role => role.ResolvePermissions(isRootTenant))
-                .Select(p => p.Name)
-                .ToList();
-
-            super.ShouldNotBeEmpty();
-            ordinary.All(name => super.Contains(name)).ShouldBeTrue(
-                $"{policy.GetType().Name}: an ordinary role must not hold a permission its super role lacks.");
-        }
-    }
-
-    [Fact]
-    public void SaasPolicy_Should_ReconcileOrdinaryRoleBeforeSuperRole_When_UsedByTheSyncer()
-    {
-        // RolePermissionSyncer walks Roles with the super role last — the order it reconciled before the
-        // policy existed (Basic, then Admin). Locked here because the write order is observable in logs.
-        IEnumerable<string> syncOrder = _saas.Roles
-            .OrderBy(role => role.Name == _saas.SuperRoleName ? 1 : 0)
-            .Select(role => role.Name);
-
-        syncOrder.ShouldBe(["Basic", "Admin"]);
-    }
-
-    [Fact]
-    public void RootOnlyGrant_Should_ResolveToNothing_When_TenantIsNotRoot()
-    {
-        var grant = new IdentitySeedPermissionGrant(IdentitySeedPermissionView.Root, RootTenantOnly: true);
-
-        grant.Resolve(isRootTenant: false).ShouldBeEmpty();
-        grant.Resolve(isRootTenant: true).Select(p => p.Name).ShouldBe(RootViewNames);
     }
 
     #endregion

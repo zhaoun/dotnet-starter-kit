@@ -2,8 +2,10 @@ using Finbuckle.MultiTenant.Abstractions;
 using FSH.Framework.Shared.Multitenancy;
 using FSH.Framework.Shared.Persistence;
 using FSH.Modules.Multitenancy;
+using FSH.Modules.Multitenancy.Data;
 using FSH.Modules.Multitenancy.Provisioning;
 using FSH.Modules.Multitenancy.Services;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using NSubstitute;
@@ -32,8 +34,10 @@ public sealed class TenantServiceRenewClockTests
             _store,
             Options.Create(new DatabaseOptions { ConnectionString = "Host=localhost;Database=fsh;Username=x;Password=y" }),
             _serviceProvider,
-            dbContext: null!,            // RenewAsync never touches the DbContext
-            provisioningService: null!,  // RenewAsync never touches provisioning
+            // Real substitutes, not null!: RenewAsync touches neither, but the constructor guards its
+            // dependencies and a test must not be the reason production code accepts null.
+            Substitute.For<TenantDbContext>(new DbContextOptionsBuilder<TenantDbContext>().Options),
+            Substitute.For<ITenantProvisioningService>(),
             _clock,
             NullLogger<TenantLifecycleService>.Instance);
     }

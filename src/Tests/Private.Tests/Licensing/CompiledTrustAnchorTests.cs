@@ -25,14 +25,15 @@ public sealed class CompiledTrustAnchorTests
     }
 
     [Fact]
-    public void CompiledAnchor_Should_NotCarryAPlaceholder()
+    public void CompiledAnchor_Should_ContainOnlyTheVendorKey()
     {
-        // A placeholder anchor fails closed too, so nothing in the logic tests would notice it shipping.
-        // This is the check that makes "we replaced the placeholder" a fact rather than a claim.
-        LicensePublicKeys.ByKeyId.Keys
-            .ShouldNotContain(k => k.Contains("placeholder", StringComparison.OrdinalIgnoreCase));
+        // The invariant is not "the placeholder is gone" (a one-time migration fact that can never fail
+        // again) but "no anchor exists whose private half is known to anyone else". A second entry added
+        // to make local testing convenient would be exactly that hole, and it would load and verify
+        // happily — so the check is on the whole key set, not on a name substring.
+        LicensePublicKeys.ByKeyId.Keys.ShouldBe([LicensePublicKeys.CurrentKeyId], ignoreOrder: true);
 
-        LicensePublicKeys.CurrentKeyId.ShouldNotBeNullOrWhiteSpace();
+        LicensePublicKeys.CurrentKeyId.ShouldBe("fsh-private-2026-11");
         LicensePublicKeys.ByKeyId.ShouldContainKey(LicensePublicKeys.CurrentKeyId);
     }
 

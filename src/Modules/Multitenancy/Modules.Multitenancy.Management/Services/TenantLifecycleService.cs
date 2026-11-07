@@ -45,10 +45,12 @@ public sealed class TenantLifecycleService : ITenantLifecycleService
         ILogger<TenantLifecycleService> logger)
     {
         ArgumentNullException.ThrowIfNull(config);
-        // The remaining dependencies are deliberately not null-checked here, matching the constructor
-        // this class was cut from: unit tests build the SUT with only the collaborators a given
-        // operation touches, and `dbContext`/`provisioningService` are used by GetAllAsync and
-        // ActivateAsync respectively, not by every method.
+        ArgumentNullException.ThrowIfNull(tenantStore);
+        ArgumentNullException.ThrowIfNull(serviceProvider);
+        ArgumentNullException.ThrowIfNull(dbContext);
+        ArgumentNullException.ThrowIfNull(provisioningService);
+        ArgumentNullException.ThrowIfNull(timeProvider);
+        ArgumentNullException.ThrowIfNull(logger);
         _tenantStore = tenantStore;
         _config = config.Value;
         _serviceProvider = serviceProvider;

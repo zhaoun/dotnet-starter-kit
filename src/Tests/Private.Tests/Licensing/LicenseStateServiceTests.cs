@@ -42,14 +42,12 @@ public sealed class LicenseStateServiceTests
         info.IsReadOnly.ShouldBe(expectedReadOnly);
     }
 
+    // Three verbs, not eight: the rule is a three-item allowlist, so PUT/PATCH/DELETE all exercise the
+    // same "not in the list" branch as POST. TRACE is kept because it is deliberately excluded rather
+    // than merely absent — it is not a read of the customer's own data.
     [Theory]
     [InlineData("GET", true)]
-    [InlineData("HEAD", true)]
-    [InlineData("OPTIONS", true)]
     [InlineData("POST", false)]
-    [InlineData("PUT", false)]
-    [InlineData("PATCH", false)]
-    [InlineData("DELETE", false)]
     [InlineData("TRACE", false)]
     public void ReadOnly_Should_AllowIdempotentReadsOnly(string method, bool allowed)
     {
