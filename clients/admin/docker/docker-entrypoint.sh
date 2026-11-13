@@ -8,7 +8,7 @@ set -e
 # Defaults for non-required values. The language default matches the one the bundle falls back to,
 # so an unset variable and an absent config.json land on the same UI language.
 : "${FSH_DEFAULT_TENANT:=root}"
-: "${FSH_DEFAULT_LANGUAGE:=en-US}"
+: "${FSH_DEFAULT_LANGUAGE:=zh-CN}"
 
 # The inactivity timings are bare JSON numbers in the template, so each needs a value and it
 # must be a positive integer. The defaults mirror DEFAULT_INACTIVITY_* in src/env.ts.

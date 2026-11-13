@@ -19,6 +19,10 @@
     <Project Path="BuildingBlocks/Web/Web.csproj" />
   </Folder>
   <Folder Name="/Modules/" />
+  <Folder Name="/Modules/Ai/">
+    <Project Path="Modules/Ai/Modules.Ai.Contracts/Modules.Ai.Contracts.csproj" />
+    <Project Path="Modules/Ai/Modules.Ai/Modules.Ai.csproj" />
+  </Folder>
   <Folder Name="/Modules/Auditing/">
     <Project Path="Modules/Auditing/Modules.Auditing.Contracts/Modules.Auditing.Contracts.csproj" />
     <Project Path="Modules/Auditing/Modules.Auditing/Modules.Auditing.csproj" Id="2764205b-8725-43a7-b499-67b98959ad50" />

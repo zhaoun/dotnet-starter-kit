@@ -33,7 +33,7 @@ dotnet run --project src/Host/FSH.Starter.DbMigrator -- apply [--seed]
 | Symptom | Cause → fix |
 |---|---|
 | "No DbContext was found" / multiple contexts | Always pass `--context {X}DbContext` |
-| "Build failed" | `dotnet build src/FSH.Starter.slnx` first |
+| "Build failed" | `dotnet build src/FSH.Starter.slnx -m:1` first |
 | Migration landed in the wrong folder | Add `--output-dir {X}` (match the context's existing folder) |
 | Changes missing from the migration | You didn't build before `migrations add` (stale snapshot) |
 | New module's context not found by ef | The Migrations project must reference the module's runtime project |

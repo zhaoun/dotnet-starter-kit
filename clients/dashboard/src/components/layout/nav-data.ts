@@ -9,6 +9,7 @@ import {
   ScrollText,
   Settings,
   ShieldCheck,
+  Sparkles,
   Tags,
   Ticket,
   Trash2,
@@ -59,6 +60,9 @@ export const topNavTop: NavSpec[] = [
   // server-side (Chat → channels list, Files → /files/mine). Same convention
   // as trash-permissions.ts: if the endpoint's permission changes, mirror it.
   { to: "/chat", labelKey: "nav.chat", icon: MessageCircle, perm: "Permissions.Chat.Channels.View" },
+  // Modules.Ai is Core plane, so this entry is declared here rather than handed in by the SaaS
+  // entry: both editions serve GET /api/v1/ai/conversations, gated on Permissions.Ai.View.
+  { to: "/ai", labelKey: "nav.ai", icon: Sparkles, perm: "Permissions.Ai.View" },
   { to: "/files", labelKey: "nav.myFiles", icon: FolderOpen, perm: "Permissions.Files.Upload" },
 ];
 

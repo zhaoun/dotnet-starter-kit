@@ -33,6 +33,15 @@ export default defineConfig({
   use: {
     baseURL: "http://localhost:5174",
     trace: "on-first-retry",
+    // The app no longer sniffs navigator, so an unpinned context boots in the deployment default
+    // (zh-CN) and every English assertion fails. Pin the suite to en-US; ?culture= and the switcher
+    // still outrank this, so the language specs keep exercising real switches.
+    storageState: {
+      cookies: [],
+      origins: [
+        { origin: "http://localhost:5174", localStorage: [{ name: "fsh.dashboard.lng", value: "en-US" }] },
+      ],
+    },
     // Disable animations + reduce flake from CSS keyframes / transitions
     // (we have a lot — parallax orbs, fsh-enter staggers, btn-shimmer).
     // Tests assert against final state, not in-flight frames.

@@ -25,10 +25,11 @@ import { useAuth } from "@/auth/use-auth";
 import { ImpersonateDialog } from "@/components/impersonation/impersonate-dialog";
 import { ActiveGrantsCard } from "@/components/impersonation/active-grants-card";
 import { TenantBrandingCard } from "@/components/tenants/tenant-branding-card";
+import { TenantAiModelsCard } from "@/components/tenants/tenant-ai-models-card";
 import { RenewTenantDialog } from "@/components/tenants/renew-tenant-dialog";
 import { AdjustValidityDialog } from "@/components/tenants/adjust-validity-dialog";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { IdentityPermissions, MultitenancyPermissions } from "@/lib/permissions";
+import { AiPermissions, IdentityPermissions, MultitenancyPermissions } from "@/lib/permissions";
 import {
   changeTenantActivation,
   getTenantProvisioningStatus,
@@ -288,6 +289,10 @@ export function TenantDetailPage() {
           <ActiveGrantsCard tenantId={tenant.id} />
 
           <TenantBrandingCard tenantId={tenant.id} />
+
+          {permissions.includes(AiPermissions.ManageTenant) && (
+            <TenantAiModelsCard tenantId={tenant.id} />
+          )}
 
           {/* ── Details section ────────────────────────────────────────── */}
           <SettingsSection

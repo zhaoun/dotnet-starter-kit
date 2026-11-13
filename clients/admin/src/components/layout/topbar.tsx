@@ -125,6 +125,7 @@ function ThemeMenuItem({
 }
 
 const LANGUAGE_LABEL_KEYS = {
+  "zh-CN": "language.zhCN",
   "en-US": "language.enUS",
   "pt-BR": "language.ptBR",
 } as const satisfies Record<(typeof SUPPORTED)[number], ParseKeys<"common">>;

@@ -1,3 +1,4 @@
+using FSH.Modules.Ai.Contracts;
 using FSH.Modules.Auditing.Contracts;
 using FSH.Modules.Chat.Contracts;
 using FSH.Modules.Identity.Contracts;
@@ -17,6 +18,7 @@ public class ContractsPurityTests
 {
     private static readonly Assembly[] ContractsAssemblies =
     [
+        typeof(AiContractsMarker).Assembly,
         typeof(AuditingContractsMarker).Assembly,
         typeof(ChatContractsMarker).Assembly,
         typeof(IdentityContractsMarker).Assembly,
@@ -87,6 +89,9 @@ public class ContractsPurityTests
     {
         string[] moduleImplementations =
         [
+            "FSH.Modules.Ai.Features",
+            "FSH.Modules.Ai.Data",
+            "FSH.Modules.Ai.Domain",
             "FSH.Modules.Auditing.Features",
             "FSH.Modules.Auditing.Data",
             "FSH.Modules.Auditing.Persistence",

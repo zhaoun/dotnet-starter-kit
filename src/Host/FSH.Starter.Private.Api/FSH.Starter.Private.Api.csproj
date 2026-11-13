@@ -5,6 +5,10 @@
 		<AssemblyName>FSH.Starter.Private.Api</AssemblyName>
 		<IsPackable>false</IsPackable>
 
+		<!-- Development-only user-secrets store: lets `dotnet user-secrets set` hold local keys
+		     (e.g. Ai:Providers:deepseek:ApiKey) outside the repo. Mirrors FSH.Starter.Api. -->
+		<UserSecretsId>c1f72f62-535b-4338-a531-eb3bc2a9a88a</UserSecretsId>
+
 		<!-- Private/on-prem composition root. The SaaS-only assemblies (Modules.Billing*,
 		     Modules.*.Management, Modules.Notifications.Platform, FSH.Platform.Migrations.PostgreSQL)
 		     are NOT referenced, which is what makes "the vendor control plane is not in the artifact"
@@ -43,6 +47,7 @@
 		<ProjectReference Include="..\..\Modules\Auditing\Modules.Auditing\Modules.Auditing.csproj" />
 		<ProjectReference Include="..\..\Modules\Catalog\Modules.Catalog\Modules.Catalog.csproj" />
 		<ProjectReference Include="..\..\Modules\Chat\Modules.Chat\Modules.Chat.csproj" />
+		<ProjectReference Include="..\..\Modules\Ai\Modules.Ai\Modules.Ai.csproj" />
 		<ProjectReference Include="..\..\Modules\Files\Modules.Files\Modules.Files.csproj" />
 		<ProjectReference Include="..\..\Modules\Identity\Modules.Identity\Modules.Identity.csproj" />
 		<ProjectReference Include="..\..\Modules\Multitenancy\Modules.Multitenancy\Modules.Multitenancy.csproj" />

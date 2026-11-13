@@ -16,7 +16,7 @@ playbook is the review procedure, not a second copy of the rules.
 **Boundaries / structure**
 - Cross-module references go only through `.Contracts` (never another module's runtime). Enforced by `Architecture.Tests`.
 - `src/BuildingBlocks/**` not modified without explicit approval (flag if it is).
-- New module → registered in **all four** places (Mediator + `moduleAssemblies` in Api **and** DbMigrator).
+- New module → registered in **every host that ships it** (Mediator pair + `moduleAssemblies`): 4 hosts / 8 sites for Core, the 2 SaaS hosts / 4 sites for Platform-only.
 
 **CQRS / Mediator (not MediatR)**
 - Command/Query in the Contracts project; `using Mediator;` (`ICommand<T>`/`IQuery<T>`).
@@ -42,7 +42,7 @@ playbook is the review procedure, not a second copy of the rules.
 ```bash
 git diff HEAD
 grep -rn "MediatR\|IRequest<\|IRequestHandler<" src/Modules/ --include="*.cs"   # must be empty
-dotnet build src/FSH.Starter.slnx 2>&1 | grep -E "warning|error"               # 0 expected
+dotnet build src/FSH.Starter.slnx -m:1 2>&1 | grep -E "warning|error"               # 0 expected
 ```
 
 ## Output
@@ -61,6 +61,6 @@ dotnet build src/FSH.Starter.slnx 2>&1 | grep -E "warning|error"               #
 - …
 
 ### Verification
-dotnet build src/FSH.Starter.slnx   → expect 0 warnings
+dotnet build src/FSH.Starter.slnx -m:1 → expect 0 warnings
 dotnet test src/FSH.Starter.slnx    (integration tests need Docker)
 ```

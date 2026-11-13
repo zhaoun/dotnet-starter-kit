@@ -93,6 +93,8 @@
   "perm.blurb.impersonation": "Inspeciona e revoga sessões de personificação ativas. A revogação invalida o token emitido imediatamente.",
   "perm.group.webhooks": "Webhooks",
   "perm.blurb.webhooks": "Gerencia assinaturas de webhook de saída e inspeciona suas entregas.",
+  "perm.group.ai": "IA",
+  "perm.blurb.ai": "Monitora saldos de contas de provedores de IA e consumo de tokens em toda a plataforma. Reservado ao operador do tenant raiz.",
   "perm.entry.Permissions.Tenants.View": "Ver organizações",
   "perm.entry.Permissions.Tenants.Create": "Criar organizações",
   "perm.entry.Permissions.Tenants.Update": "Atualizar organizações",
@@ -126,5 +128,7 @@
   "perm.entry.Permissions.Webhooks.View": "Ver assinaturas e entregas de webhook",
   "perm.entry.Permissions.Webhooks.Create": "Criar assinaturas de webhook",
   "perm.entry.Permissions.Webhooks.Delete": "Excluir assinaturas de webhook",
-  "perm.entry.Permissions.Webhooks.Test": "Enviar entregas de teste de webhook"
+  "perm.entry.Permissions.Webhooks.Test": "Enviar entregas de teste de webhook",
+  "perm.entry.Permissions.Ai.Monitor": "Monitorar provedores de IA e uso da plataforma",
+  "perm.entry.Permissions.Ai.ManageTenant": "Gerenciar o acesso dos tenants aos modelos de IA"
 }

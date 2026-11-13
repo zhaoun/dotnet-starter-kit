@@ -9,6 +9,7 @@ import { DashboardPage } from "@/pages/dashboard";
 import { NotFoundPage } from "@/pages/not-found";
 import { loadNamespaces, type LazyNamespace } from "@/i18n";
 import {
+  AiPermissions,
   AuditingPermissions,
   BillingPermissions,
   IdentityPermissions,
@@ -46,6 +47,7 @@ const InvoiceDetailPage = lazyNamed(() => import("@/pages/billing/invoice-detail
 const TopupsListPage = lazyNamed(() => import("@/pages/billing/topups-list"), "TopupsListPage", ["billing"]);
 const AuditsListPage = lazyNamed(() => import("@/pages/audits/list"), "AuditsListPage", ["audits"]);
 const HealthPage = lazyNamed(() => import("@/pages/health/page"), "HealthPage", ["health"]);
+const AiMonitoringPage = lazyNamed(() => import("@/pages/ai/monitoring"), "AiMonitoringPage", ["ai"]);
 const ImpersonationListPage = lazyNamed(() => import("@/pages/impersonation/list"), "ImpersonationListPage", ["impersonation"]);
 const WebhooksListPage = lazyNamed(() => import("@/pages/webhooks/list"), "WebhooksListPage", ["webhooks"]);
 const WebhookDetailPage = lazyNamed(() => import("@/pages/webhooks/detail"), "WebhookDetailPage", ["webhooks"]);
@@ -225,6 +227,16 @@ export const router = createBrowserRouter([
 
           // Health — public probes; signed-in users only see this from inside the app
           { path: "health", element: <HealthPage /> },
+
+          // AI monitoring — operator-only (Ai.Monitor): provider balance + cross-tenant token spend.
+          {
+            path: "ai/monitoring",
+            element: (
+              <RouteGuard perms={[AiPermissions.Monitor]}>
+                <AiMonitoringPage />
+              </RouteGuard>
+            ),
+          },
 
           // Settings — account-scoped; any signed-in user can manage their own profile + sessions + 2FA
           {

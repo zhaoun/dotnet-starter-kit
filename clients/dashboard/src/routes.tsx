@@ -90,6 +90,7 @@ const GroupsPage = lazyNamed(() => import("@/pages/identity/groups"), "GroupsPag
 const GroupDetailPage = lazyNamed(() => import("@/pages/identity/group-detail"), "GroupDetailPage", ["identity"]);
 const MyFilesPage = lazyNamed(() => import("@/pages/files/my-files"), "MyFilesPage", ["files"]);
 const ChatPage = lazyNamed(() => import("@/pages/chat/chat-page"), "ChatPage", ["chat"]);
+const AiPage = lazyNamed(() => import("@/pages/ai"), "AiPage", ["ai"]);
 
 /**
  * RouteFallback — what shows while a lazy chunk is downloading. Mirrors
@@ -188,6 +189,7 @@ export const router = createBrowserRouter([
           { path: "files", element: withSuspense(<MyFilesPage />) },
           { path: "chat", element: withSuspense(<ChatPage />) },
           { path: "chat/:channelId", element: withSuspense(<ChatPage />) },
+          { path: "ai", element: withSuspense(<AiPage />) },
           { path: "tickets", element: withSuspense(<TicketsPage />) },
           { path: "tickets/:ticketId", element: withSuspense(<TicketDetailPage />) },
           { path: "identity", element: <Navigate to="/identity/users" replace /> },

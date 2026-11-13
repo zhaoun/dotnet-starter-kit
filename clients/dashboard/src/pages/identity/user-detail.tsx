@@ -65,6 +65,7 @@ import {
 } from "@/components/list";
 import { describe, formatDateTimeMono } from "@/lib/list-helpers";
 import { cn } from "@/lib/cn";
+import { UserAiModelsCard } from "./user-ai-models-card";
 
 type DialogState =
   | { mode: "closed" }
@@ -97,6 +98,7 @@ export function UserDetailPage() {
   const canViewSessions = (actor?.permissions ?? []).includes("Permissions.Sessions.ViewAll");
   const canRevokeSessions = (actor?.permissions ?? []).includes("Permissions.Sessions.RevokeAll");
   const canConfirmEmail = (actor?.permissions ?? []).includes("Permissions.Users.ConfirmEmail");
+  const canManageAiModels = (actor?.permissions ?? []).includes("Permissions.Ai.ManageUsers");
 
   const userQuery = useQuery({
     queryKey: ["identity", "users", userId],
@@ -562,6 +564,9 @@ export function UserDetailPage() {
           )}
         </EntityDetailSection>
       </div>
+
+      {/* AI model access — tenant-admin only */}
+      {canManageAiModels && <UserAiModelsCard userId={userId} />}
 
       {/* Sessions */}
       {canViewSessions && (

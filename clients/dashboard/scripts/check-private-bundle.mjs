@@ -116,7 +116,22 @@ for (const file of assets.filter(initialChunk)) {
 // Case-insensitive on purpose: "Subscription" as a display label is the same leak as "subscription" as a
 // route. No allowlist — if a word shows up, the fix is in the source or in a private catalog variant, not
 // in an exception here.
-const forbiddenVocabulary = [/invoice/i, /subscription/i, /wallet/i, /top-?up/i, /billing/i];
+//
+// The Chinese entries are not decoration: a zh-CN catalog is as much a delivered artifact as an English
+// one, and an English-only word list would let 订阅/发票 sail through in the default UI language.
+const forbiddenVocabulary = [
+  /invoice/i,
+  /subscription/i,
+  /wallet/i,
+  /top-?up/i,
+  /billing/i,
+  /发票/,
+  /订阅/,
+  /钱包/,
+  /充值/,
+  /计费/,
+  /套餐/,
+];
 
 const vocabularyHits = [];
 for (const file of allFiles.filter((f) => /\.(js|css|html|json)$/i.test(f))) {

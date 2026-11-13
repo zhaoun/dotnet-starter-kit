@@ -43,7 +43,7 @@ export async function loadRuntimeConfig(): Promise<void> {
     demoMode: cfg.demoMode ?? false,
     inactivityIdleMs: positiveOr(cfg.inactivityIdleMs, DEFAULT_INACTIVITY_IDLE_MS),
     inactivityWarningMs: positiveOr(cfg.inactivityWarningMs, DEFAULT_INACTIVITY_WARNING_MS),
-    defaultLanguage: cfg.defaultLanguage ?? "en-US",
+    defaultLanguage: cfg.defaultLanguage ?? "zh-CN",
   };
 }
 

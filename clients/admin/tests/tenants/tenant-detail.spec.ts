@@ -58,6 +58,12 @@ test.beforeEach(async ({ page }) => {
   // satisfied so the page renders, but we don't assert on them here.
   await mockJsonResponse(page, "**/api/v1/tenants/theme", THEME_DEFAULT);
   await mockJsonResponse(page, "**/api/v1/identity/impersonation/grants**", []);
+  await mockJsonResponse(page, "**/api/v1/ai/tenant-models", {
+    allowedModels: [],
+    defaultModel: null,
+    isInherited: true,
+    catalog: [],
+  });
 });
 
 test.describe("tenant detail header + provisioning", () => {

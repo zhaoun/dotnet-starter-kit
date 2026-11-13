@@ -23,7 +23,7 @@ the build after editing entities/config, you can generate against a stale snapsh
 `migrations remove` rewrites the snapshot — only remove the latest, and rebuild after.
 
 ```bash
-dotnet build src/FSH.Starter.slnx
+dotnet build src/FSH.Starter.slnx -m:1
 ```
 
 ## Step 2 — add the migration

@@ -1,5 +1,6 @@
 import {
   Activity,
+  Bot,
   Building2,
   LayoutDashboard,
   Receipt,
@@ -13,6 +14,7 @@ import {
 } from "lucide-react";
 import type { ParseKeys } from "i18next";
 import {
+  AiPermissions,
   AuditingPermissions,
   BillingPermissions,
   IdentityPermissions,
@@ -118,6 +120,12 @@ export const sections: NavSection[] = [
         to: "/health",
         label: "health",
         icon: Activity,
+      },
+      {
+        to: "/ai/monitoring",
+        label: "aiMonitoring",
+        icon: Bot,
+        perms: [AiPermissions.Monitor],
       },
     ],
   },

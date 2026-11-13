@@ -1,13 +1,14 @@
 ---
 name: add-module
-description: Create a new module (bounded context) — runtime + Contracts projects, IModule, DbContext, permissions, migrations, and the four registration sites. Use when adding a distinct business domain. For a feature in an existing module, use add-feature.
+description: Create a new module (bounded context) — runtime + Contracts projects, IModule, DbContext, permissions, migrations, and registration in every host that ships it. Use when adding a distinct business domain. For a feature in an existing module, use add-feature.
 argument-hint: "[ModuleName]"
 ---
 
 # Add Module
 
-High-ceremony. The part people get wrong is **registration — a module must be wired in FOUR places**
-(see Step 6). Architecture rules: `.agents/rules/architecture.md`.
+High-ceremony. The part people get wrong is **registration — a Core module must be wired in all FOUR hosts, two
+lists each (eight sites)**; a Platform-only module goes in the two SaaS hosts only (see Step 6).
+Architecture rules: `.agents/rules/architecture.md`.
 
 ## Projects
 
@@ -138,31 +139,47 @@ Add a `<ProjectReference>` to the runtime module from **both** `FSH.Starter.Api`
 
 Add a `{Name}/` folder in `src/Host/FSH.Starter.Migrations.PostgreSQL`, then create the initial migration (see **create-migration**) with `--context {Name}DbContext`.
 
-## Step 6 — ⚠️ Register in ALL FOUR places (the footgun)
+## Step 6 — ⚠️ Register in every host that ships it (the footgun)
 
-Identical edits in **both** `FSH.Starter.Api/Program.cs` **and** `FSH.Starter.DbMigrator/Program.cs`:
+A **Core** module takes identical edits in all four `Program.cs`: `FSH.Starter.Api`, `FSH.Starter.DbMigrator`,
+`FSH.Starter.Private.Api`, `FSH.Starter.Private.DbMigrator`. A **Platform-only** module (`Billing*`, `*.Management`,
+`*.Platform`) takes them in the two SaaS hosts only.
+
+Two lists per host:
 
 1. Mediator `o.Assemblies` — add **two** markers: a Contracts type (e.g. `typeof(FSH.Modules.{Name}.Contracts.{Name}ContractsMarker)`) **and** the module type (`typeof({Name}Module)`).
 2. `moduleAssemblies` array — add `typeof({Name}Module).Assembly`.
 
-Miss the Mediator marker → handlers silently undiscovered. Miss the assembly entry → module never loads. Miss the DbMigrator pair → migrate/seed skips the module.
+Miss the Mediator marker → handlers silently undiscovered. Miss the assembly entry → module never loads. Miss a
+migrator host → migrate/seed skips the module. Miss **only the private hosts** → both solutions still build and every
+SaaS test still passes, while the on-prem edition ships without the module.
+
+The Contracts assembly must already hold a real `ICommand`/`IQuery` before its marker is listed: Roslyn drops unused
+assembly references from the output DLL and Mediator validates the *compiled* references, so an empty Contracts
+assembly fails the build with `MSG0007`.
 
 ## Step 7 — Verify
 
 ```bash
-dotnet build src/FSH.Starter.slnx                  # 0 warnings
-dotnet test src/Tests/Architecture.Tests           # boundary + tenant-isolation rules must pass
-dotnet test src/FSH.Starter.slnx
+dotnet build-server shutdown                     # phantom CA1034/CA2007/CA1848 come from reused MSBuild nodes
+dotnet build src/FSH.Starter.slnx -m:1           # 0 warnings
+dotnet build src/FSH.Private.slnx -m:1           # a Core module must build in the private graph too
+dotnet test src/Tests/Architecture.Tests         # boundary + tenant-isolation rules must pass
+dotnet test src/Tests/Private.Tests              # delivery-plane isolation
+dotnet test src/Tests/{Name}.Tests               # the new module's own unit tests
 ```
+
+This loop needs no Docker. `dotnet test src/FSH.Starter.slnx` would additionally run `Integration.Tests` and
+`Integration.Middleware.Tests` — the only two test projects that reference Testcontainers.
 
 ## Checklist
 
-- [ ] Two projects (copied csproj), added to `.slnx`, referenced from Api + DbMigrator (+ Migrations)
+- [ ] Two projects (copied csproj), in `FSH.Starter.slnx` **and** `FSH.Private.slnx` for a Core module (SaaS solution only for Platform), referenced from every host that ships it (+ Migrations)
 - [ ] `[assembly: FshModule(typeof({Name}Module), order)]` (assembly-level, positional)
 - [ ] `IModule`: `AddHeroDbContext<T>()`, `PermissionConstants.Register`, version-set group, eventing trio if needed
 - [ ] `{Name}DbContext : BaseDbContext`, 4-arg ctor, `base.OnModelCreating` last
 - [ ] `{Name}Permissions` in Contracts/Authorization
 - [ ] `Localization/{Name}Resources.cs` marker + `{Name}Resources.resx` (English; pt-BR optional), `S2094` in `<NoWarn>`
 - [ ] Migrations folder + initial migration (`--context {Name}DbContext`)
-- [ ] **Registered in all four places** (Api + DbMigrator × Mediator + moduleAssemblies)
-- [ ] Build + Architecture.Tests green
+- [ ] **Registered in every host that ships it** — Core: 4 hosts × (Mediator pair + `moduleAssemblies`) = 8 sites; Platform: 2 SaaS hosts = 4 sites
+- [ ] Both solutions build + Architecture.Tests + Private.Tests green

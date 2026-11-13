@@ -34,4 +34,5 @@ export const lazyCatalogs = {
   system: () => import("@/locales/en-US/system.json"),
   chat: () => import("@/locales/en-US/chat.json"),
   health: () => import("@/locales/en-US/health.json"),
+  ai: () => import("@/locales/en-US/ai.json"),
 } satisfies Record<string, () => Promise<{ default: Catalog }>>;

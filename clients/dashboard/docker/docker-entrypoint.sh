@@ -4,7 +4,7 @@ set -e
 : "${FSH_API_URL:?FSH_API_URL is required (e.g. https://api.example.com)}"
 : "${FSH_DEFAULT_TENANT:=root}"
 # Matches the bundle's own fallback, so an unset variable and an absent config.json agree.
-: "${FSH_DEFAULT_LANGUAGE:=en-US}"
+: "${FSH_DEFAULT_LANGUAGE:=zh-CN}"
 
 # The inactivity timings are bare JSON numbers in the template, so each needs a value and it
 # must be a positive integer. The defaults mirror DEFAULT_INACTIVITY_* in src/env.ts.

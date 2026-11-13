@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<OutputType>Exe</OutputType>
+		<RootNamespace>Ai.Tests</RootNamespace>
+		<AssemblyName>Ai.Tests</AssemblyName>
+		<IsPackable>false</IsPackable>
+		<IsTestProject>true</IsTestProject>
+		<NoWarn>$(NoWarn);CA1515;CA1861;CA1707;S2376;S4581</NoWarn>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<PackageReference Include="AutoFixture" />
+		<PackageReference Include="Microsoft.NET.Test.Sdk" />
+		<PackageReference Include="NSubstitute" />
+		<PackageReference Include="Shouldly" />
+		<PackageReference Include="xunit.v3.mtp-off" />
+		<PackageReference Include="xunit.runner.visualstudio" />
+		<PackageReference Include="coverlet.collector" />
+		<!-- Handlers are exercised against a real AiDbContext with no database: the InMemory provider
+		     is the only EF provider here. No Testcontainers, no Docker, no network. -->
+		<PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" />
+    <!-- Agent-runtime spike: session serialization + approval resume. Referenced here rather than in
+         Modules.Ai so the private/on-prem artifact does not widen before the spike proves the path. -->
+    <PackageReference Include="Microsoft.Agents.AI" />
+    <PackageReference Include="Microsoft.Agents.AI.Abstractions" />
+    <PackageReference Include="Microsoft.Agents.AI.Harness" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\..\Modules\Ai\Modules.Ai\Modules.Ai.csproj" />
+    <!-- The streaming composition guard needs the real audit middleware in the pipeline. -->
+    <ProjectReference Include="..\..\Modules\Auditing\Modules.Auditing\Modules.Auditing.csproj" />
+	</ItemGroup>
+
+</Project>

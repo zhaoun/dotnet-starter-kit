@@ -77,9 +77,9 @@ function namespacesUsed(modules: Iterable<string>): Map<string, string> {
   return used;
 }
 
-// The eager namespaces: the keys of the eager map in src/i18n.ts.
-const i18nSource = read(path.join(src, "i18n.ts"));
-const eagerBlock = /const eagerCatalogs = \{([^}]*)\}/.exec(i18nSource)?.[1] ?? "";
+// The eager namespaces: the keys of the eager map in src/locales/catalogs.ts.
+const catalogsSource = read(path.join(src, "locales", "catalogs.ts"));
+const eagerBlock = /const eagerCatalogs = \{([^}]*)\}/.exec(catalogsSource)?.[1] ?? "";
 const EAGER = new Set([...eagerBlock.matchAll(/^\s*([A-Za-z]+):/gm)].map((m) => m[1]));
 
 const initial = closure(path.join(src, "main.tsx"));
@@ -127,7 +127,7 @@ test.describe("route translation namespaces", () => {
   });
 
   test("every lazy catalog file exists", () => {
-    for (const m of i18nSource.matchAll(/import\("@\/locales\/en-US\/([A-Za-z]+)\.json"\)/g)) {
+    for (const m of catalogsSource.matchAll(/import\("@\/locales\/en-US\/([A-Za-z]+)\.json"\)/g)) {
       expect(existsSync(path.join(src, "locales", "en-US", `${m[1]}.json`))).toBe(true);
     }
   });

@@ -138,6 +138,31 @@ test.describe("files — My files / Shared tabs", () => {
   });
 });
 
+// ─── Upload guard rails ───────────────────────────────────────────────
+
+test.describe("files — upload guard rails", () => {
+  // The API answers a 0-byte upload with a bare "One or more validation errors
+  // occurred." summary, so the reason has to be produced client-side.
+  test("an empty file is rejected before any upload-url call", async ({ page }) => {
+    await mockJsonResponse(page, "**/api/v1/files/mine**", []);
+    let uploadUrlCalls = 0;
+    await page.route("**/api/v1/files/upload-url", (route) => {
+      uploadUrlCalls += 1;
+      return route.fulfill({ status: 200, contentType: "application/json", body: "{}" });
+    });
+
+    await page.goto("/files");
+    await page.locator('input[type="file"]').setInputFiles({
+      name: "empty.docx",
+      mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      buffer: Buffer.alloc(0),
+    });
+
+    await expect(page.getByText("This file is empty (0 bytes).")).toBeVisible();
+    expect(uploadUrlCalls).toBe(0);
+  });
+});
+
 // ─── Preview metadata follows the app language ────────────────────────
 
 test.describe("files — preview metadata", () => {

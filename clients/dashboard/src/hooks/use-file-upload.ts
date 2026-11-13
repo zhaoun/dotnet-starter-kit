@@ -133,6 +133,19 @@ export function useFileUpload(options: UploadOptions): UseFileUploadResult {
           throw new Error(message);
         }
       }
+      // The API rejects 0 bytes with a generic validation summary that names no reason.
+      if (file.size === 0) {
+        const message = t("upload.emptyFile");
+        setProgress({
+          fileName: file.name,
+          totalBytes: 0,
+          loaded: 0,
+          percent: 0,
+          status: "error",
+          error: message,
+        });
+        throw new Error(message);
+      }
       if (opts.maxBytes !== undefined && file.size > opts.maxBytes) {
         const message = t("upload.tooLarge", {
           size: formatBytes(file.size),

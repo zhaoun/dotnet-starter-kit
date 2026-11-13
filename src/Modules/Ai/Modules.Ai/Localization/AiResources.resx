@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:import namespace="http://www.w3.org/XML/1998/namespace" />
+    <xsd:element name="root" msdata:IsDataSet="true">
+      <xsd:complexType>
+        <xsd:choice maxOccurs="unbounded">
+          <xsd:element name="metadata">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" />
+              </xsd:sequence>
+              <xsd:attribute name="name" use="required" type="xsd:string" />
+              <xsd:attribute name="type" type="xsd:string" />
+              <xsd:attribute name="mimetype" type="xsd:string" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="assembly">
+            <xsd:complexType>
+              <xsd:attribute name="alias" type="xsd:string" />
+              <xsd:attribute name="name" type="xsd:string" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="data">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+                <xsd:element name="comment" type="xsd:string" minOccurs="0" msdata:Ordinal="2" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" msdata:Ordinal="1" />
+              <xsd:attribute name="type" type="xsd:string" msdata:Ordinal="3" />
+              <xsd:attribute name="mimetype" type="xsd:string" msdata:Ordinal="4" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="resheader">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" />
+            </xsd:complexType>
+          </xsd:element>
+        </xsd:choice>
+      </xsd:complexType>
+    </xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="Ai.NotConfigured" xml:space="preserve">
+    <value>The AI provider is not configured for this tenant.</value>
+  </data>
+  <data name="Ai.ConversationNotFound" xml:space="preserve">
+    <value>AI conversation {0} not found.</value>
+  </data>
+  <data name="Ai.CreatorRequired" xml:space="preserve">
+    <value>Cannot create an AI conversation without an authenticated user.</value>
+  </data>
+  <data name="Ai.ConversationArchived" xml:space="preserve">
+    <value>This conversation is archived. Restore it before sending a message.</value>
+  </data>
+  <data name="Ai.ApproveForbidden" xml:space="preserve">
+    <value>You do not have permission to resolve AI tool approvals.</value>
+  </data>
+  <data name="Ai.SessionFingerprintMismatch" xml:space="preserve">
+    <value>This conversation's agent configuration has changed. Start a new conversation to continue.</value>
+  </data>
+  <data name="Ai.SessionProviderChanged" xml:space="preserve">
+    <value>This conversation's model provider has changed. Start a new conversation to continue.</value>
+  </data>
+  <data name="Ai.SessionPartitionMismatch" xml:space="preserve">
+    <value>This conversation's agent session belongs to a different caller.</value>
+  </data>
+  <data name="Ai.TenantRequired" xml:space="preserve">
+    <value>A tenant is required to run the AI agent.</value>
+  </data>
+  <data name="Ai.MessageTooLong" xml:space="preserve">
+    <value>The message exceeds the {0} character limit.</value>
+  </data>
+  <data name="Ai.RequestTooLarge" xml:space="preserve">
+    <value>The agent request exceeds the {0} character limit.</value>
+  </data>
+  <data name="Ai.TurnFailed" xml:space="preserve">
+    <value>The assistant could not complete this reply. Please try again.</value>
+  </data>
+  <data name="Ai.UsageBudgetExceeded" xml:space="preserve">
+    <value>You have used your AI allowance of {0} tokens for the last 24 hours. Try again later or ask your administrator to raise it.</value>
+  </data>
+  <data name="Ai.ModelNotFound" xml:space="preserve">
+    <value>The selected AI model is unknown or not configured. Choose a model from the catalog.</value>
+  </data>
+  <data name="Ai.ModelUnavailable" xml:space="preserve">
+    <value>The model pinned to this conversation is no longer available. Start a new conversation to continue.</value>
+  </data>
+  <data name="Ai.ProviderNotConfigured" xml:space="preserve">
+    <value>AI provider '{0}' is not configured. Set its endpoint and API key before monitoring it.</value>
+  </data>
+  <data name="Ai.BalanceRequestFailed" xml:space="preserve">
+    <value>Could not read the account balance from AI provider '{0}'. Try again later.</value>
+  </data>
+  <data name="Ai.ModelNotInCatalog" xml:space="preserve">
+    <value>One or more models are not in the platform catalog. Choose only known models.</value>
+  </data>
+  <data name="Ai.DefaultModelNotInList" xml:space="preserve">
+    <value>The default model must be one of the allowed models.</value>
+  </data>
+  <data name="Ai.UserModelsExceedTenant" xml:space="preserve">
+    <value>One or more models are not available to this tenant. Choose only from the tenant's allowed models.</value>
+  </data>
+  <data name="Ai.ModelsListTooLong" xml:space="preserve">
+    <value>The model list is too long. Select fewer models.</value>
+  </data>
+  <data name="Ai.ModelForbidden" xml:space="preserve">
+    <value>You do not have access to the selected AI model. Choose a model from your available list.</value>
+  </data>
+</root>

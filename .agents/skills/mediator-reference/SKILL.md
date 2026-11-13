@@ -40,12 +40,13 @@ Rules: handlers return **`ValueTask<T>`** (not `Task<T>`); parameter named `comm
 `public sealed`; `.ConfigureAwait(false)` on awaits. Send via `mediator.Send(command, ct)` (the `IMediator`
 interface name matches MediatR's — that part is fine).
 
-## Registration — the four places
+## Registration — every host that ships the module
 
-The source generator only scans assemblies listed in `o.Assemblies`, and that list exists in **two host
+The source generator only scans assemblies listed in `o.Assemblies`, and that list exists in **four host
 files**. A new module needs **two markers** (a Contracts type **and** the module type) added to the Mediator
-list **plus** an entry in the `moduleAssemblies` array — in **both** `FSH.Starter.Api/Program.cs` **and**
-`FSH.Starter.DbMigrator/Program.cs`:
+list **plus** an entry in the `moduleAssemblies` array. A Core module needs both lists in all four —
+`FSH.Starter.Api`, `FSH.Starter.DbMigrator`, `FSH.Starter.Private.Api`, `FSH.Starter.Private.DbMigrator`
+(`Program.cs` in each); a Platform-only module in the two SaaS hosts:
 
 ```csharp
 builder.Services.AddMediator(o =>
@@ -66,4 +67,4 @@ See `add-module` for the full procedure.
 |---|---|
 | `IRequest<T>` / `IRequestHandler<,>` not found | MediatR interface → use `ICommand`/`IQuery` + `ICommandHandler`/`IQueryHandler` |
 | `Task<T>` vs `ValueTask<T>` mismatch | Handler must return `ValueTask<T>` |
-| Handler not invoked at runtime | Assembly missing from `o.Assemblies` (in one or both Program.cs files) |
+| Handler not invoked at runtime | Assembly missing from `o.Assemblies` (in one of the four host `Program.cs` files) |

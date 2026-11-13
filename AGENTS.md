@@ -32,10 +32,8 @@ front-ends and a CLI. Multitenancy, auth, auditing, billing, files, chat and mor
 | `clients/admin`, `clients/dashboard` | The two React apps. |
 | `deploy/` | Infra (docker, terraform, dokploy). |
 
-<!--#if (includeTools) -->
 The `fsh` CLI (Spectre.Console) lives in `src/Tools/CLI`.
 
-<!--#endif -->
 ## Tech stack
 
 | Backend | | Frontend | |
@@ -57,13 +55,29 @@ The `fsh` CLI (Spectre.Console) lives in `src/Tools/CLI`.
 # Whole stack (Postgres + pgAdmin + Redis + RustFS + migrator + API + both React apps)
 dotnet run --project src/Host/FSH.Starter.AppHost   # one-time: npm install in clients/admin & clients/dashboard
 
-dotnet build src/FSH.Starter.slnx                   # build backend
+dotnet build-server shutdown                      # reused MSBuild nodes emit phantom CA1034/CA2007/CA1848;
+dotnet build src/FSH.Starter.slnx -m:1            # single-node is green. Clearing bin/obj is not the fix.
 dotnet run --project src/Host/FSH.Starter.Api       # API only → https://localhost:7030 (/scalar)
-dotnet test src/FSH.Starter.slnx                    # tests — integration tests REQUIRE Docker
 
 cd clients/admin && npm install && npm run dev       # → http://localhost:5173
 cd clients/dashboard && npm install && npm run dev   # → http://localhost:5174
 ```
+
+Judge a command by its exit code, not by piped output: `dotnet build … | tail` reports `tail`'s status, so a failed
+build reads as green.
+
+Tests — the default loop needs neither Docker nor a database:
+```bash
+dotnet test src/Tests/Architecture.Tests/Architecture.Tests.csproj   # boundaries, layering, validators
+dotnet test src/Tests/Private.Tests/Private.Tests.csproj             # delivery-plane isolation
+dotnet test src/Tests/Identity.Tests/Identity.Tests.csproj           # same shape for every {Module}.Tests
+cd clients/admin && npx playwright test                              # route-mocked, no backend
+cd clients/dashboard && npx playwright test
+```
+
+`dotnet test src/FSH.Starter.slnx` also runs `Integration.Tests` and `Integration.Middleware.Tests` — the only two of
+the 18 test projects that reference Testcontainers. They need a live Docker daemon and are **not run and not newly
+written by default**. Everything else runs without one (`Ai.Tests` included: it uses the EF InMemory provider).
 
 Migrations / seed (DbMigrator, separate step):
 ```bash
@@ -80,7 +94,7 @@ never by a runtime flag, never by `#if`, and never by hiding platform code insid
 
 | Plane | Projects | Ships in |
 |---|---|---|
-| **Core** | `Modules.{Identity,Multitenancy,Auditing,Files,Webhooks,Catalog,Tickets,Chat,Notifications}` (+ Contracts), all `BuildingBlocks`, `FSH.Starter.Migrations.PostgreSQL` | both |
+| **Core** | `Modules.{Identity,Multitenancy,Auditing,Files,Webhooks,Catalog,Tickets,Chat,Notifications,Ai}` (+ Contracts), all `BuildingBlocks`, `FSH.Starter.Migrations.PostgreSQL` | both |
 | **Platform** (SaaS only) | `Modules.Billing*`, `Modules.Multitenancy.Management`, `Modules.Identity.Management`, `Modules.Notifications.Platform`, `FSH.Platform.Migrations.PostgreSQL` | `FSH.Starter.Api` only |
 | **Private** (on-prem only) | `Modules.Private.Licensing*`, `Modules.Private.Owner*`, `FSH.Starter.Private.Api`, `FSH.Starter.Private.DbMigrator` | `FSH.Private.slnx` only |
 
@@ -116,23 +130,21 @@ platform modules contribute their own permissions and endpoints when they are lo
 ## Delivery-plane quick checks
 
 ```bash
-dotnet build src/FSH.Starter.slnx && dotnet test src/Tests/Private.Tests/Private.Tests.csproj   # SaaS + isolation
-dotnet build src/FSH.Private.slnx                                                               # private graph builds alone
-dotnet run --project src/Host/FSH.Starter.Private.Api -- --dump-endpoints                        # route surface, no DB
+dotnet build src/FSH.Starter.slnx -m:1 && dotnet test src/Tests/Private.Tests/Private.Tests.csproj   # SaaS + isolation
+dotnet build src/FSH.Private.slnx -m:1                                                             # private graph builds alone
+dotnet run -e DOTNET_ENVIRONMENT=Development --project src/Host/FSH.Starter.Private.Api -- --dump-endpoints   # no DB; -e is required — this host has no launchSettings.json
 cd clients/dashboard && npm run build:private                                                   # bundle scan
 pwsh -File deploy/private/build-private-release.ps1 -Version <x.y.z>                            # publish + artifact scan + manifest
 ```
 
-<!--#if (includeTools) -->
 ## Branching & PRs
 
 Single long-lived branch: **`main`** (the default) — there is **no `develop`**. Branch from and target `main`; stable releases are cut from `v*` tags. CI is split into path-scoped **Backend CI** (`src/**`) and **Frontend CI** (`clients/**`) workflows; branch protection requires only those two gate checks — never the individual jobs, which are skipped on the other side's PRs.
 
-<!--#endif -->
 ## Golden rules (do not break)
 
 1. **Module boundaries** — a module references another module only through its `.Contracts` project, never its runtime project. Enforced by `Architecture.Tests`.
-2. **Registering a module touches FOUR places** — `Program.cs` Mediator `o.Assemblies` (two markers each) + `moduleAssemblies` array, **and the identical pair in `DbMigrator/Program.cs`**. A missing Mediator marker = handlers silently undiscovered. See `architecture.md`.
+2. **Registering a Core module touches EIGHT places** — in **each of the four hosts** (`FSH.Starter.Api`, `FSH.Starter.DbMigrator`, `FSH.Starter.Private.Api`, `FSH.Starter.Private.DbMigrator`): the Mediator `o.Assemblies` pair (a Contracts marker **and** the module type) plus the `moduleAssemblies` array. A missing Mediator marker = handlers silently undiscovered. The Contracts assembly must already contain a real `ICommand`/`IQuery` before its marker is listed — Roslyn drops unused assembly references from the output DLL and Mediator validates the *compiled* references, so an empty Contracts assembly fails the build with `MSG0007`. Platform-only modules appear in the two SaaS hosts only. See `architecture.md`.
 3. **Tenant isolation is default-ON** via `BaseDbContext`. Opt out only via `IGlobalEntity`. Subclass DbContexts call `base.OnModelCreating` **last**. See `database.md`.
 4. **Do NOT modify `src/BuildingBlocks`** without explicit approval — shared by every module, wide blast radius.
 5. **Mediator handlers must be `public sealed`**, return `ValueTask<T>`, and `.ConfigureAwait(false)` every await.
@@ -140,9 +152,6 @@ Single long-lived branch: **`main`** (the default) — there is **no `develop`**
 7. **Propagate `CancellationToken`** into every EF/IO call; add as `= default` on public service methods.
 8. **Every command handler + paginated query handler needs a validator** (`{Name}Validator`). Enforced by `Architecture.Tests`.
 9. **Frontend: pass per-call data through `mutate(arg)`**, never via state the mutation callbacks close over (execute-time race). See `frontend/shared.md`.
-<!--#if (includeTools) -->
-10. **Docs + changelog travel with the change** — a user-facing change (feature, endpoint, config, infra, breaking change) isn't done until the **separate docs repo** (`github.com/fullstackhero/docs`, the Astro site) is updated to match **and** a changelog entry is added (`src/content/docs/changelog/`). Don't let the docs drift from the code.
-<!--#endif -->
 
 ## Rules index — read the relevant file before you work
 
@@ -185,8 +194,8 @@ records for DTOs/events/value objects · `default!` for required non-nullable st
 ## Adding things (quick pointers)
 
 - **Feature** — Contracts command/query → handler → validator → endpoint → wire in module `MapEndpoints()` → tests. Details: `api-conventions.md`.
-- **Module** — new `Modules.{Name}` + `.Contracts`, implement `IModule` w/ assembly-level `[assembly: FshModule(typeof(XModule), order)]`, register in **all four places**, add migration folder + tests. Details: `architecture.md`.
-- **React page** — API module (`src/api/`) → English keys in `src/locales/en-US/{ns}.json` → page (`t()`) → register lazy route → (admin) mirror permission + RouteGuard → Playwright test. Details: `frontend/shared.md`.
+- **Module** — new `Modules.{Name}` + `.Contracts`, implement `IModule` w/ assembly-level `[assembly: FshModule(typeof(XModule), order)]`, register in **all four hosts** (eight sites for a Core module — golden rule 2), add migration folder + tests. Details: `architecture.md`.
+- **React page** — API module (`src/api/`) → keys in `src/locales/en-US/{ns}.json` **plus the same keys in `zh-CN/{ns}.json`** (zh-CN is the shipped default, so `tests/i18n/parity.spec.ts` fails on a key it lacks or a drifted `{{placeholder}}`; pt-BR may lag) → page (`t()`) → register lazy route → (admin) mirror permission + RouteGuard → Playwright test. Details: `frontend/shared.md`.
 
 ## AI tooling resources
 

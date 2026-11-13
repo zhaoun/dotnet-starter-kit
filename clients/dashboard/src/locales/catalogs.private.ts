@@ -39,4 +39,6 @@ export const lazyCatalogs = {
   system: () => import("@/locales/en-US/system.json"),
   chat: () => import("@/locales/en-US/chat.json"),
   health: () => import("@/locales/en-US/health.json"),
+  // Modules.Ai is Core plane: the assistant ships in both editions, so its catalog is not stripped.
+  ai: () => import("@/locales/en-US/ai.json"),
 } satisfies Record<string, () => Promise<{ default: Catalog }>>;

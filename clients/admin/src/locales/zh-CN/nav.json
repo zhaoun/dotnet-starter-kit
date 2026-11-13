@@ -1,0 +1,15 @@
+{
+  "overview": "概览",
+  "tenants": "租户",
+  "identity": "身份",
+  "users": "用户",
+  "roles": "角色",
+  "impersonation": "身份模拟",
+  "operations": "运维",
+  "billing": "计费",
+  "webhooks": "Webhook",
+  "audits": "审计",
+  "health": "健康",
+  "aiMonitoring": "AI 监控",
+  "settings": "设置"
+}

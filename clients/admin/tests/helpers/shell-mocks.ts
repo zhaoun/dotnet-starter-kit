@@ -38,6 +38,8 @@ export const ADMIN_PERMS = [
   "Permissions.Webhooks.Create",
   "Permissions.Webhooks.Delete",
   "Permissions.Webhooks.Test",
+  "Permissions.Ai.Monitor",
+  "Permissions.Ai.ManageTenant",
 ] as const;
 
 export const ADMIN_PROFILE = {

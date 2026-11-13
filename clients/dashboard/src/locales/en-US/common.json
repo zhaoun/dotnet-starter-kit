@@ -2,6 +2,7 @@
   "language": "Language",
   "language.enUS": "English (US)",
   "language.ptBR": "Português (BR)",
+  "language.zhCN": "简体中文",
   "search": "Search",
   "commandPalette.open": "Open command palette",
   "profileMenu.open": "Open profile menu",
@@ -34,6 +35,7 @@
   "nav.openMenu": "Open navigation menu",
   "nav.overview": "Overview",
   "nav.chat": "Chat",
+  "nav.ai": "AI assistant",
   "nav.myFiles": "My Files",
   "nav.settings": "Settings",
   "nav.section.operations": "Operations",
@@ -143,5 +145,6 @@
   "upload.unknownError": "Unknown error.",
   "upload.extensionNotAllowed": "Extension {{extension}} is not allowed.",
   "upload.tooLarge": "File is {{size}}; limit is {{limit}}.",
+  "upload.emptyFile": "This file is empty (0 bytes).",
   "upload.noExtension": "(none)"
 }

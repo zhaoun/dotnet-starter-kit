@@ -57,7 +57,7 @@ function tryParseJson(raw: string): unknown {
   }
 }
 
-async function* parseSseStream(
+export async function* parseSseStream(
   reader: ReadableStreamDefaultReader<Uint8Array>,
 ): AsyncGenerator<{ type: string; data: string; id?: string }> {
   const decoder = new TextDecoder("utf-8");

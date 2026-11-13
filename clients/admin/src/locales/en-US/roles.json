@@ -93,6 +93,8 @@
   "perm.blurb.impersonation": "Inspect and revoke active impersonation sessions. Revocation invalidates the issued token immediately.",
   "perm.group.webhooks": "Webhooks",
   "perm.blurb.webhooks": "Manage outbound webhook subscriptions and inspect their deliveries.",
+  "perm.group.ai": "AI",
+  "perm.blurb.ai": "Monitor AI provider account balances and platform-wide token spend. Reserved for the root-tenant operator.",
   "perm.entry.Permissions.Tenants.View": "View tenants",
   "perm.entry.Permissions.Tenants.Create": "Create tenants",
   "perm.entry.Permissions.Tenants.Update": "Update tenants",
@@ -126,5 +128,7 @@
   "perm.entry.Permissions.Webhooks.View": "View webhook subscriptions & deliveries",
   "perm.entry.Permissions.Webhooks.Create": "Create webhook subscriptions",
   "perm.entry.Permissions.Webhooks.Delete": "Delete webhook subscriptions",
-  "perm.entry.Permissions.Webhooks.Test": "Send test webhook deliveries"
+  "perm.entry.Permissions.Webhooks.Test": "Send test webhook deliveries",
+  "perm.entry.Permissions.Ai.Monitor": "Monitor AI providers & platform usage",
+  "perm.entry.Permissions.Ai.ManageTenant": "Manage tenant AI model access"
 }

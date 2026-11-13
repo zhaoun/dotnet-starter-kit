@@ -20,8 +20,7 @@ Changes to BuildingBlocks affect ALL modules across the entire framework. These 
 - Make minimal, focused changes
 - Ensure backward compatibility
 - Update all affected modules
-- Run full test suite: `dotnet test src/FSH.Starter.slnx`
-- Document the change
+- Run the test suite: `dotnet test src/FSH.Starter.slnx` — note this includes `Integration.Tests` and `Integration.Middleware.Tests`, which need a live Docker daemon; the default loop runs the per-module and architecture projects instead
 
 ## Alternatives to Consider
 

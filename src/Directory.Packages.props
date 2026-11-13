@@ -132,6 +132,40 @@
     <PackageVersion Include="Testcontainers.PostgreSql" Version="4.16.0" />
     <PackageVersion Include="Testcontainers.Redis" Version="4.16.0" />
   </ItemGroup>
+  <ItemGroup Label="AI">
+    <!-- Modules.Ai talks to models through an OpenAI-compatible base_url, so the provider stack is
+         Microsoft.Extensions.AI over the OpenAI SDK. OpenAI is pinned explicitly (not left to the
+         transitive graph) because AiChatClientFactory constructs OpenAIClient/OpenAIClientOptions
+         directly. System.Numerics.Tensors is left unpinned: nothing here references its types.
+
+         The Microsoft.Agents.AI stack is the agent runtime: Abstractions carries AgentSessionStore /
+         ChatHistoryProvider, AI carries the file tools, compaction strategies and ToolApprovalAgent,
+         and Harness carries HarnessAgent + AsHarnessAgent (a thin 47 KB composition layer over AI).
+         HarnessAgent lives in Harness, NOT in AI. Their net10.0 graph adds ML.Tokenizers,
+         Compliance.Abstractions, VectorData.Abstractions, AI.Evaluation and FileSystemGlobbing —
+         all managed, no native assets. MEAI stays at 10.11.0, which is exactly what they ask for. -->
+    <PackageVersion Include="Microsoft.Agents.AI" Version="1.28.0" />
+    <PackageVersion Include="Microsoft.Agents.AI.Abstractions" Version="1.28.0" />
+    <PackageVersion Include="Microsoft.Agents.AI.Harness" Version="1.28.0" />
+    <!-- AG-UI transport. Preview-only — no stable has ever shipped. 1.28.0-preview.261106.1 depends on
+         Microsoft.Agents.AI 1.28.0 exactly, so there is no version skew with the pins above. Hosting
+         transitively pulls Microsoft.Agents.AI.Workflows; that is unavoidable with MapAGUIServer. -->
+    <PackageVersion Include="Microsoft.Agents.AI.Hosting" Version="1.28.0-preview.261106.1" />
+    <PackageVersion Include="Microsoft.Agents.AI.Hosting.AGUI.AspNetCore" Version="1.28.0-preview.261106.1" />
+    <PackageVersion Include="AGUI.Abstractions" Version="1.0.1" />
+    <PackageVersion Include="AGUI.Server" Version="1.0.1" />
+    <PackageVersion Include="Microsoft.Extensions.AI" Version="10.11.0" />
+    <PackageVersion Include="Microsoft.Extensions.AI.Abstractions" Version="10.11.0" />
+    <PackageVersion Include="Microsoft.Extensions.AI.OpenAI" Version="10.11.0" />
+    <PackageVersion Include="OpenAI" Version="2.14.0" />
+    <!-- AiChatClientFactory passes an ApiKeyCredential to the OpenAIClient ctor (there is no
+         string-key overload that also takes options), so this is a direct type use, not a
+         transitive convenience. -->
+    <PackageVersion Include="System.ClientModel" Version="1.15.0" />
+    <!-- Tencent AGS management plane (TC3-signed product API): lifecycle, quota, pause/resume. The
+         data plane is a separate E2B-shaped API with its own key, so the two credentials differ. -->
+    <PackageVersion Include="TencentCloudSDK.Ags" Version="3.0.1534" />
+  </ItemGroup>
   <ItemGroup Label="AWS">
     <PackageVersion Include="AWSSDK.S3" Version="4.0.104.8" />
   </ItemGroup>

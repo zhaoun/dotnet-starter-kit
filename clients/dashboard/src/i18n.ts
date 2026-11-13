@@ -8,7 +8,9 @@ import { fallbackChain, missingKeyFallback } from "@/lib/i18n-fallback";
 import { eagerCatalogs, lazyCatalogs } from "@/locales/catalogs";
 
 // Canonical tags: specific (what the switcher offers, User.Locale persists, the claim carries).
-export const SUPPORTED = ["en-US", "pt-BR"] as const;
+// Order is the switcher's display order: the deployment default first, en-US (the source catalog and
+// terminal fallback) next.
+export const SUPPORTED = ["zh-CN", "en-US", "pt-BR"] as const;
 
 export type LazyNamespace = keyof typeof lazyCatalogs;
 
@@ -55,6 +57,7 @@ const LAZY_LANGUAGES: Partial<
   Record<(typeof SUPPORTED)[number], () => Promise<{ default: Record<string, Catalog> }>>
 > = {
   "pt-BR": () => import("@/locales/pt-BR"),
+  "zh-CN": () => import("@/locales/zh-CN"),
 };
 const loadedLanguages = new Set<string>(["en-US"]);
 
@@ -92,7 +95,7 @@ export async function changeLanguage(lng: string): Promise<boolean> {
 
 // i18next's nonExplicitSupportedLngs does NOT rewrite pt-PT->pt-BR. Normalize explicitly via
 // convertDetectedLanguage: map any variant onto a canonical tag by its language part.
-const CANON: Record<string, string> = { pt: "pt-BR", en: "en-US" };
+const CANON: Record<string, string> = { pt: "pt-BR", en: "en-US", zh: "zh-CN" };
 const toCanonical = (lng: string) =>
   (SUPPORTED as readonly string[]).includes(lng) ? lng : (CANON[lng.split("-")[0]] ?? lng);
 
@@ -135,7 +138,13 @@ export async function initI18n(deploymentDefault: string) {
         // bare "i18nextLng", which both apps would claim on a shared origin and which collides with
         // any other i18next app deployed beside them; every other persisted value here is already
         // namespaced the same way (fsh.<app>.*).
-        order: ["querystring", "localStorage", "navigator"],
+        //
+        // NO navigator: sniffing the browser outranks the deployment default, so an English-browser
+        // visitor — and every browser that cached a locale before zh-CN became the default — would
+        // never see the language this deployment ships. Only an explicit choice (?culture= or the
+        // switcher, both persisted here) beats the default. The Playwright suite pins en-US through
+        // storageState in playwright.config.ts.
+        order: ["querystring", "localStorage"],
         caches: ["localStorage"],
         lookupLocalStorage: "fsh.dashboard.lng",
         lookupQuerystring: "culture",

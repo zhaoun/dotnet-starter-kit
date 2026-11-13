@@ -2,6 +2,7 @@
   "language": "Idioma",
   "language.enUS": "English (US)",
   "language.ptBR": "Português (BR)",
+  "language.zhCN": "简体中文",
   "search": "Buscar",
   "commandPalette.open": "Abrir paleta de comandos",
   "profileMenu.open": "Abrir menu do perfil",
@@ -143,5 +144,6 @@
   "upload.unknownError": "Erro desconhecido.",
   "upload.extensionNotAllowed": "A extensão {{extension}} não é permitida.",
   "upload.tooLarge": "O arquivo tem {{size}}; o limite é {{limit}}.",
+  "upload.emptyFile": "O arquivo está vazio (0 bytes).",
   "upload.noExtension": "(nenhuma)"
 }

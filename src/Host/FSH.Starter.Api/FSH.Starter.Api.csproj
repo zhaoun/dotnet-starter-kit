@@ -4,6 +4,10 @@
 		<RootNamespace>FSH.Starter.Api</RootNamespace>
 		<AssemblyName>FSH.Starter.Api</AssemblyName>
 		<IsPackable>false</IsPackable>
+		<!-- Real provider credentials (Ai:Providers:deepseek:ApiKey) go here, not into appsettings*.json: none of
+		     those files are gitignored, so a key written there would be committed. user-secrets stores
+		     them outside the repo. AppHost already carries a UserSecretsId for the same reason. -->
+		<UserSecretsId>e56879d3-2adb-479b-8794-0ba713422c51</UserSecretsId>
 
 		<!-- Container configuration — image is built via `dotnet publish /t:PublishContainer`.
 		     No PublishProfile needed (the legacy "DefaultContainer" profile auto-populates
@@ -53,6 +57,8 @@
     <ProjectReference Include="..\..\Modules\Files\Modules.Files.Contracts\Modules.Files.Contracts.csproj" />
     <ProjectReference Include="..\..\Modules\Chat\Modules.Chat\Modules.Chat.csproj" />
     <ProjectReference Include="..\..\Modules\Chat\Modules.Chat.Contracts\Modules.Chat.Contracts.csproj" />
+    <ProjectReference Include="..\..\Modules\Ai\Modules.Ai\Modules.Ai.csproj" />
+    <ProjectReference Include="..\..\Modules\Ai\Modules.Ai.Contracts\Modules.Ai.Contracts.csproj" />
     <ProjectReference Include="..\..\Modules\Notifications\Modules.Notifications.Platform\Modules.Notifications.Platform.csproj" />
   </ItemGroup>
 

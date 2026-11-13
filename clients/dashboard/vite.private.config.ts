@@ -58,6 +58,7 @@ export default defineConfig(({ mode }) => {
       alias: {
         "@/locales/catalogs": path.resolve(import.meta.dirname, "src/locales/catalogs.private.ts"),
         "@/locales/pt-BR": path.resolve(import.meta.dirname, "src/locales/pt-BR.private.ts"),
+        "@/locales/zh-CN": path.resolve(import.meta.dirname, "src/locales/zh-CN.private.ts"),
         "@": path.resolve(import.meta.dirname, "./src"),
       },
     },

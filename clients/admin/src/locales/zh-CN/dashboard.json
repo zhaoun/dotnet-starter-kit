@@ -1,0 +1,23 @@
+{
+  "title": "概览",
+  "greeting": "（{{name}}）",
+  "description": "在一处管理本实例上的所有租户 —— 身份、多租户、计费以及其余系统能力。",
+  "stat.tenants": "租户",
+  "stat.tenantsHint": "本实例已注册",
+  "stat.plans": "套餐",
+  "stat.plansActive": "{{count, number}} 个活跃",
+  "stat.invoices": "发票",
+  "stat.invoicesHint": "台账共 {{count, number}} 张",
+  "stat.invoicesLoading": "加载中…",
+  "stat.outstanding": "未结清",
+  "stat.outstandingHint": "已开具，待付款",
+  "entryPoints": "快捷入口",
+  "pivot.tenants.title": "租户",
+  "pivot.tenants.description": "开通、停用并查看租户。",
+  "pivot.users.title": "用户",
+  "pivot.users.description": "根租户的运维人员与角色管理。",
+  "pivot.billing.title": "计费",
+  "pivot.billing.description": "套餐、订阅、发票与定价。",
+  "pivot.invoices.title": "发票",
+  "pivot.invoices.description": "跨租户台账，可开具、标记支付、作废。"
+}

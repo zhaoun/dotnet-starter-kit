@@ -77,6 +77,13 @@ export const WebhooksPermissions = Object.freeze({
   },
 } as const);
 
+// Operator-facing AI permissions only. The tenant-facing Ai actions (View/Create/Send/ManageUsers/…)
+// deliberately stay out of the admin mirror — they belong to the dashboard, like Chat/Tickets/Catalog/Files.
+export const AiPermissions = Object.freeze({
+  Monitor: "Permissions.Ai.Monitor",
+  ManageTenant: "Permissions.Ai.ManageTenant",
+} as const);
+
 // ─── Catalog (drives the Role editor) ───────────────────────────────────
 
 export type PermissionEntry = {
@@ -192,6 +199,15 @@ export const PERMISSION_CATALOG: readonly PermissionGroup[] = [
       { name: WebhooksPermissions.Subscriptions.Create, description: "Create webhook subscriptions" },
       { name: WebhooksPermissions.Subscriptions.Delete, description: "Delete webhook subscriptions" },
       { name: WebhooksPermissions.Subscriptions.Test, description: "Send test webhook deliveries" },
+    ],
+  },
+  {
+    key: "ai",
+    category: "AI",
+    blurb: "Monitor AI provider account balances and platform-wide token spend. Reserved for the root-tenant operator.",
+    entries: [
+      { name: AiPermissions.Monitor, description: "Monitor AI providers & platform usage", root: true },
+      { name: AiPermissions.ManageTenant, description: "Manage tenant AI model access", root: true },
     ],
   },
 ];

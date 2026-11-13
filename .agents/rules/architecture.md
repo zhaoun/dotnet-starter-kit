@@ -54,18 +54,23 @@ public sealed class IdentityModule : IModule
 
 `ModuleLoader.AddModules` (`src/BuildingBlocks/Web/Modules/ModuleLoader.cs`) discovers `[FshModule]` attributes, orders by `Order` then name, instantiates each, and calls `ConfigureServices`. Endpoints map under `api/v{version:apiVersion}/{module}`.
 
-## ⚠️ The four-place registration footgun
+## ⚠️ The eight-site registration footgun
 
-Adding a module requires editing **four** lists. Miss one and it fails *silently*:
+A Core module is wired in **all four hosts**, two lists each — eight edits. Miss one and it fails *silently*; a module
+missing only from the private hosts still builds and passes every SaaS test.
 
-| Place | File | Symptom if missed |
+| Site | File (in each host) | Symptom if missed |
 |---|---|---|
-| Mediator `o.Assemblies` (two markers: Contracts type **and** module type) | `src/Host/FSH.Starter.Api/Program.cs` | Handlers silently undiscovered |
-| `moduleAssemblies` array | `src/Host/FSH.Starter.Api/Program.cs` | Module never loaded |
-| Mediator assemblies (same pair) | `src/Host/FSH.Starter.DbMigrator/Program.cs` | Migrate/seed misses the module |
-| module assemblies array | `src/Host/FSH.Starter.DbMigrator/Program.cs` | Migrate/seed misses the module |
+| Mediator `o.Assemblies` — **two** markers: a Contracts type **and** the module type | `src/Host/{FSH.Starter.Api,FSH.Starter.DbMigrator,FSH.Starter.Private.Api,FSH.Starter.Private.DbMigrator}/Program.cs` | Handlers silently undiscovered |
+| `moduleAssemblies` array | the same four `Program.cs` | Module never loaded; in the migrator hosts migrate/seed skips it |
 
-After wiring, the fastest sanity check is: build, hit the endpoint, confirm the handler runs.
+Platform-only modules (`Billing*`, `*.Management`, `*.Platform`) go in the **two SaaS hosts only** — four sites.
+
+The Contracts assembly must already hold a real `ICommand`/`IQuery` before its marker is listed: Roslyn drops unused
+assembly references from the output DLL and Mediator validates the *compiled* references, so an empty Contracts
+assembly fails the build with `MSG0007`.
+
+After wiring, the fastest sanity check is: build **both** solutions, hit the endpoint, confirm the handler runs.
 
 ## DI & handler conventions
 

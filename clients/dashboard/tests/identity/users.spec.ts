@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { mockJsonResponse } from "../helpers/api-mocks";
 import { seedAuthedSession, TEST_USER } from "../helpers/auth-seed";
-import { installShellMocks, paged } from "../helpers/shell-mocks";
+import { installShellMocks, paged, SHELL_PERMISSIONS } from "../helpers/shell-mocks";
 
 // A pair of users for the search results. We assert on "Bob Patel" which
 // only appears in our mock data — never in the shell defaults.
@@ -153,5 +153,66 @@ test.describe("identity/users/:userId — detail", () => {
     await expect(page.getByText("bob@acme.com").first()).toBeVisible();
     // @username subtitle is shown in the hero.
     await expect(page.getByText("@bob").first()).toBeVisible();
+  });
+
+  test("AI models card stages toggles and saves the selection", async ({ page }) => {
+    // ManageUsers is an explicit grant — re-mock after the shell defaults so the card appears.
+    await mockJsonResponse(page, "**/api/v1/identity/permissions", [
+      ...SHELL_PERMISSIONS,
+      "Permissions.Ai.ManageUsers",
+    ]);
+    const userModels = {
+      allowedModels: ["model-a"],
+      isInherited: false,
+      catalog: [
+        { id: "model-a", displayName: "Model A", isConfigured: true },
+        { id: "model-b", displayName: "Model B", isConfigured: true },
+      ],
+    };
+    let putBody: { allowedModels: string[] } | null = null;
+    await page.route(`**/api/v1/ai/users/${USER_ID}/models`, async (route) => {
+      if (route.request().method() === "PUT") {
+        putBody = route.request().postDataJSON();
+        await route.fulfill({
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ...userModels, allowedModels: putBody!.allowedModels }),
+        });
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(userModels),
+      });
+    });
+
+    await page.goto(`/identity/users/${USER_ID}`);
+
+    const card = page.locator("section").filter({
+      has: page.getByRole("heading", { name: "AI models", level: 2 }),
+    });
+    await expect(card).toBeVisible();
+
+    // Model B starts off; staging it marks the card dirty without persisting.
+    await card.getByRole("switch", { name: "Toggle model Model B" }).click();
+    await expect(card.getByText("1 unsaved")).toBeVisible();
+    expect(putBody).toBeNull();
+
+    await card.getByRole("button", { name: "Save", exact: true }).click();
+
+    await expect(page.getByText("Model access updated")).toBeVisible();
+    expect(putBody).toEqual({ allowedModels: ["model-a", "model-b"] });
+  });
+
+  test("hides the AI models card without ManageUsers", async ({ page }) => {
+    await page.goto(`/identity/users/${USER_ID}`);
+    await expect(
+      page.getByRole("heading", { name: "Bob Patel", level: 1 }),
+    ).toBeVisible();
+
+    await expect(
+      page.getByRole("heading", { name: "AI models", level: 2 }),
+    ).toHaveCount(0);
   });
 });
