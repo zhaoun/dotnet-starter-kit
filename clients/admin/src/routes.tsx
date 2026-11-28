@@ -48,6 +48,9 @@ const TopupsListPage = lazyNamed(() => import("@/pages/billing/topups-list"), "T
 const AuditsListPage = lazyNamed(() => import("@/pages/audits/list"), "AuditsListPage", ["audits"]);
 const HealthPage = lazyNamed(() => import("@/pages/health/page"), "HealthPage", ["health"]);
 const AiMonitoringPage = lazyNamed(() => import("@/pages/ai/monitoring"), "AiMonitoringPage", ["ai"]);
+const AiExtensionsPage = lazyNamed(() => import("@/pages/ai/extensions"), "AiExtensionsPage", ["ai"]);
+const AiSandboxToolsPage = lazyNamed(() => import("@/pages/ai/sandbox-tools"), "AiSandboxToolsPage", ["ai"]);
+const AiSettingsPage = lazyNamed(() => import("@/pages/ai/settings"), "AiSettingsPage", ["ai"]);
 const ImpersonationListPage = lazyNamed(() => import("@/pages/impersonation/list"), "ImpersonationListPage", ["impersonation"]);
 const WebhooksListPage = lazyNamed(() => import("@/pages/webhooks/list"), "WebhooksListPage", ["webhooks"]);
 const WebhookDetailPage = lazyNamed(() => import("@/pages/webhooks/detail"), "WebhookDetailPage", ["webhooks"]);
@@ -228,12 +231,39 @@ export const router = createBrowserRouter([
           // Health — public probes; signed-in users only see this from inside the app
           { path: "health", element: <HealthPage /> },
 
-          // AI monitoring — operator-only (Ai.Monitor): provider balance + cross-tenant token spend.
+          // AI monitoring — provider balance, token spend and read-only sandbox operations.
           {
             path: "ai/monitoring",
             element: (
-              <RouteGuard perms={[AiPermissions.Monitor]}>
+              <RouteGuard perms={[AiPermissions.MonitorPlatform, AiPermissions.MonitorSandboxes]}>
                 <AiMonitoringPage />
+              </RouteGuard>
+            ),
+          },
+
+          {
+            path: "ai/extensions",
+            element: (
+              <RouteGuard perms={[AiPermissions.ManageExtensions]}>
+                <AiExtensionsPage />
+              </RouteGuard>
+            ),
+          },
+
+          {
+            path: "ai/sandbox-tools",
+            element: (
+              <RouteGuard perms={[AiPermissions.ManageSandboxTools]}>
+                <AiSandboxToolsPage />
+              </RouteGuard>
+            ),
+          },
+
+          {
+            path: "ai/settings",
+            element: (
+              <RouteGuard perms={[AiPermissions.ManageSettings]}>
+                <AiSettingsPage />
               </RouteGuard>
             ),
           },

@@ -2,7 +2,7 @@
   <!-- PRIVATE / on-prem solution.
        Everything here is the shared core plus the private edition. The SaaS-only assemblies
        (Modules.Billing*, Modules.Multitenancy.Management, Modules.Identity.Management,
-       Modules.Notifications.Platform, FSH.Platform.Migrations.PostgreSQL, FSH.Starter.Api,
+       Modules.Notifications.Platform, Modules.Ai.Platform, FSH.Platform.Migrations.PostgreSQL, FSH.Starter.Api,
        FSH.Starter.AppHost, Tools/FSH.Licensing.Signer) are absent by construction: a project that is
        not in this solution is not compiled, not published and not in the image. -->
   <Folder Name="/BuildingBlocks/">

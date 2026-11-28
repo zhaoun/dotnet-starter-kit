@@ -1,3 +1,4 @@
+using FSH.Modules.Auditing.Contracts;
 using FSH.Modules.Files.Contracts.v1.Queries;
 using Mediator;
 using Microsoft.AspNetCore.Builder;
@@ -15,5 +16,6 @@ public static class GetFileDownloadUrlEndpoint
             .WithName("GetFileDownloadUrl")
             .WithSummary("Mint a short-lived presigned download URL")
             .WithDescription("Default disposition is attachment (click-to-save). Pass ?inline=true to get an inline disposition for browser preview (PDF viewer, image render, etc.).")
-            .RequireAuthorization();
+            .RequireAuthorization()
+            .NoAuditBody();
 }

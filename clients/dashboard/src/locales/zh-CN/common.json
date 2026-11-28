@@ -58,6 +58,7 @@
   "nav.audits": "审计日志",
   "nav.sessions": "会话",
   "nav.trash": "回收站",
+  "nav.extensions": "扩展",
   "expiryBanner.expired": "订阅已过期。请联系运维人员续订，以恢复完整访问。",
   "expiryBanner.grace": "订阅已过期——宽限期还剩 {{days}}，{{date}}到期。",
   "expiryBanner.nearing": "订阅将在 {{days}}后到期。",

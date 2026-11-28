@@ -18,17 +18,14 @@ namespace FSH.Modules.Files.Jobs;
 /// <summary>
 /// Upgrade step for #1410. Bucket policies now grant anonymous read on <c>public/*</c> only, and files
 /// uploaded before visibility lived in the storage key sit under <c>tenants/…</c>. This moves every such
-/// <see cref="Visibility.Public"/>, Available file to its <c>public/…</c> key through
-/// <see cref="FileStorageRelocator"/> (row-locked copy → commit row + event → delete old object), so public
-/// URLs keep working after the upgrade. Legacy private files stay where they are: no policy grants
-/// anonymous read on them any more, which is the point.
+/// <see cref="Visibility.Public"/>, Available file and every distinct historical object to its
+/// <c>public/…</c> key through <see cref="FileStorageRelocator"/> (row-locked copy → commit all revision
+/// references, the current snapshot and events → delete unreferenced old objects), so public URLs keep
+/// working after the upgrade. Legacy private files stay where they are.
 /// <para>
-/// <b>Cost when there is nothing to do.</b> The scan reads <c>IX_FileAsset_LegacyKey</c>, a partial index over
-/// exactly the rows this job moves: Available public files whose key has no visibility root (legacy private,
-/// pending and quarantined rows are not in it). New keys always have a root and moved rows leave it, so once
-/// a tenant is migrated the index is empty and each start costs one index probe per tenant database — no completion marker to keep in
-/// sync, and new tenants are "done" from the start. Files finalized with a legacy key after the upgrade
-/// (presigned before it) are relocated by <c>FinalizeUpload</c> itself, and would otherwise still show up here.
+/// The candidate scan includes both the legacy snapshot index and revision keys, because a file whose
+/// current key is already rooted can still have historical objects under a legacy key. Keyset pagination
+/// keeps each run bounded; normally both sources are empty after migration.
 /// </para>
 /// <para>
 /// <b>Progress past failures.</b> Rows are read in id order with keyset pagination, one DI scope per page
@@ -127,19 +124,23 @@ public sealed partial class MigrateLegacyPublicFileKeysJob(
         return (moved, failed);
     }
 
-    // These four predicates are the filter of IX_FileAsset_LegacyKey (Visibility = 0, Status = 1), so
-    // PostgreSQL can answer this from that (normally empty) partial index. Soft-deleted files are included, since a
-    // restore must bring back a working public URL; the tenant filter stays on. Pending uploads are left
-    // to FinalizeUpload, which relocates them when they complete.
+    // Soft-deleted files are included because restoring one must bring back a working public URL.
+    // Revision-backed rows are selected when any historical key is legacy; pre-revision rows retain
+    // the IX_FileAsset_LegacyKey snapshot probe.
     private Task<List<Guid>> LegacyPublicIdsAsync(FilesDbContext db, Guid? lastId, CancellationToken ct)
     {
         var query = db.FileAssets
             .IgnoreQueryFilters([QueryFilters.SoftDelete])
             .AsNoTracking()
-            .Where(f => !EF.Functions.Like(f.StorageKey, StorageVisibilityRoot.Public + "%")
-                && !EF.Functions.Like(f.StorageKey, StorageVisibilityRoot.Private + "%")
-                && f.Visibility == Visibility.Public
-                && f.Status == FileAssetStatus.Available);
+            .Where(f => f.Visibility == Visibility.Public
+                && f.Status == FileAssetStatus.Available
+                && (db.FileRevisions.Any(r => r.FileAssetId == f.Id
+                        && r.StorageKey != null
+                        && !EF.Functions.Like(r.StorageKey, StorageVisibilityRoot.Public + "%")
+                        && !EF.Functions.Like(r.StorageKey, StorageVisibilityRoot.Private + "%"))
+                    || (!db.FileRevisions.Any(r => r.FileAssetId == f.Id)
+                        && !EF.Functions.Like(f.StorageKey, StorageVisibilityRoot.Public + "%")
+                        && !EF.Functions.Like(f.StorageKey, StorageVisibilityRoot.Private + "%"))));
 
         if (lastId is { } after)
         {
@@ -164,8 +165,9 @@ public sealed partial class MigrateLegacyPublicFileKeysJob(
                 fileAssetId,
                 asset => asset.Visibility == Visibility.Public
                     && asset.Status == FileAssetStatus.Available
-                    && !StorageKeyBuilder.IsUnderVisibilityRoot(asset.StorageKey, Visibility.Public)
-                    && !StorageKeyBuilder.IsUnderVisibilityRoot(asset.StorageKey, Visibility.Private),
+                    && (asset.Revisions.Any(r => FileCleanupSupport.IsLegacyPublicKey(r.StorageKey))
+                        || (asset.Revisions.Count == 0
+                            && FileCleanupSupport.IsLegacyPublicKey(asset.StorageKey))),
                 cancellationToken).ConfigureAwait(false);
             return true;
         }

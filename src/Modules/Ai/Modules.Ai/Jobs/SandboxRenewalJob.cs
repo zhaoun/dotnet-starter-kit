@@ -4,6 +4,7 @@ using FSH.Framework.Shared.Multitenancy;
 using FSH.Modules.Ai.Data;
 using FSH.Modules.Ai.Domain;
 using FSH.Modules.Ai.Services.Sandboxes;
+using FSH.Modules.Ai.Services.Sandboxes.Monitoring;
 using Hangfire;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -23,10 +24,27 @@ namespace FSH.Modules.Ai.Jobs;
 public sealed class SandboxRenewalJob(
     IServiceScopeFactory scopeFactory,
     IOptions<AiOptions> options,
+    IAiSandboxJobHeartbeatRecorder heartbeatRecorder,
     ILogger<SandboxRenewalJob> logger)
 {
     [AutomaticRetry(Attempts = 3, DelaysInSeconds = [30, 120, 600])]
     public async Task RunAsync(CancellationToken cancellationToken)
+    {
+        const string jobName = "sandbox-renewal";
+        await heartbeatRecorder.StartedAsync(jobName, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await RunCoreAsync(cancellationToken).ConfigureAwait(false);
+            await heartbeatRecorder.SucceededAsync(jobName, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception)
+        {
+            await heartbeatRecorder.FailedAsync(jobName, exception, CancellationToken.None).ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    private async Task RunCoreAsync(CancellationToken cancellationToken)
     {
         List<AppTenantInfo> tenants;
         using (var scope = scopeFactory.CreateScope())

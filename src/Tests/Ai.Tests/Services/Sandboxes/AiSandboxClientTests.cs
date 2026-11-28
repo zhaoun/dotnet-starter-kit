@@ -68,7 +68,126 @@ public sealed class AiSandboxClientTests
         result.Stderr.Length.ShouldBeLessThan(66_000);
     }
 
-    private static AiOptions Settings(int commandTimeoutSeconds) => new()
+    [Fact]
+    public async Task An_Oversized_Envd_Frame_Should_Be_Rejected_Before_Allocating_Its_Payload()
+    {
+        byte[] body = new byte[5];
+        BinaryPrimitives.WriteUInt32BigEndian(body.AsSpan(1, 4), (uint)AiSandboxClient.MaxFrameBytes + 1);
+        AiSandboxClient client = new(Options.Create(Settings(commandTimeoutSeconds: 120)), new CountingFactory(new MemoryStream(body)));
+
+        InvalidDataException exception = await Should.ThrowAsync<InvalidDataException>(
+            () => client.RunAsync(Sandbox, "echo hi", cancellationToken: CancellationToken.None));
+
+        exception.Message.ShouldContain("frame");
+    }
+
+    [Fact]
+    public async Task UploadFile_Should_Use_Envd_Multipart_With_Encoded_Path_User_And_Auth()
+    {
+        RecordingFactory factory = new(async (request, cancellationToken) =>
+        {
+            request.Method.ShouldBe(HttpMethod.Post);
+            request.RequestUri!.AbsolutePath.ShouldBe("/files");
+            request.RequestUri.Query.ShouldBe("?path=%2Fhome%2Fuser%2Ffile.docx&username=user");
+            request.Headers.GetValues("X-Access-Token").Single().ShouldBe("sit-1");
+            request.Headers.Authorization!.Scheme.ShouldBe("Basic");
+            request.Content!.Headers.ContentType!.MediaType.ShouldBe("multipart/form-data");
+
+            string body = await request.Content.ReadAsStringAsync(cancellationToken);
+            body.ShouldContain("name=file");
+            body.ShouldContain("docx-content");
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("[]", Encoding.UTF8, "application/json"),
+            };
+        });
+        AiSandboxClient client = new(Options.Create(Settings(commandTimeoutSeconds: 120)), factory);
+        using MemoryStream content = new(Encoding.UTF8.GetBytes("docx-content"));
+
+        await client.UploadFileAsync(Sandbox, "/home/user/file.docx", content, content.Length);
+
+        factory.Calls.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task DownloadFile_Should_Stream_Content_And_Close_Its_Response()
+    {
+        RecordingFactory factory = new((request, cancellationToken) =>
+        {
+            request.Method.ShouldBe(HttpMethod.Get);
+            request.RequestUri!.AbsolutePath.ShouldBe("/files");
+            request.RequestUri.Query.ShouldBe("?path=%2Fhome%2Fuser%2Fartifact.bin&username=user");
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new ByteArrayContent([1, 2, 3, 4]),
+            });
+        });
+        AiSandboxClient client = new(Options.Create(Settings(commandTimeoutSeconds: 120)), factory);
+
+        using MemoryStream copy = new();
+        await client.DownloadFileAsync(
+            Sandbox,
+            "/home/user/artifact.bin",
+            async (file, token) =>
+            {
+                file.ContentLength.ShouldBe(4);
+                await file.Content.CopyToAsync(copy, token);
+            },
+            TestContext.Current.CancellationToken);
+
+        copy.ToArray().ShouldBe([1, 2, 3, 4]);
+    }
+
+    [Fact]
+    public async Task UploadFile_Should_Reject_A_Known_Oversize_File_Before_Sending()
+    {
+        RecordingFactory factory = new((_, _) => throw new InvalidOperationException("must not send"));
+        AiSandboxClient client = new(Options.Create(Settings(commandTimeoutSeconds: 120)), factory);
+        using MemoryStream content = new();
+
+        await Should.ThrowAsync<InvalidDataException>(
+            () => client.UploadFileAsync(Sandbox, "/home/user/large.bin", content, AiSandboxClient.MaxFileBytes + 1));
+
+        factory.Calls.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task DownloadFile_Should_Apply_Its_Timeout_While_Streaming()
+    {
+        AiSandboxClient client = new(
+            Options.Create(Settings(commandTimeoutSeconds: 120, fileTransferTimeoutSeconds: 1)),
+            new RecordingFactory((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StreamContent(new HangingStream()),
+            })));
+
+        await Should.ThrowAsync<TimeoutException>(() => client.DownloadFileAsync(
+            Sandbox,
+            "/home/user/slow.bin",
+            (file, token) => file.Content.CopyToAsync(Stream.Null, token),
+            CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task DownloadFile_Should_Not_Report_Caller_Cancellation_As_A_Timeout()
+    {
+        AiSandboxClient client = new(
+            Options.Create(Settings(commandTimeoutSeconds: 120)),
+            new RecordingFactory((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StreamContent(new HangingStream()),
+            })));
+        using CancellationTokenSource caller = new();
+        caller.CancelAfter(TimeSpan.FromMilliseconds(200));
+
+        await Should.ThrowAsync<OperationCanceledException>(() => client.DownloadFileAsync(
+            Sandbox,
+            "/home/user/slow.bin",
+            (file, token) => file.Content.CopyToAsync(Stream.Null, token),
+            caller.Token));
+    }
+
+    private static AiOptions Settings(int commandTimeoutSeconds, int fileTransferTimeoutSeconds = 120) => new()
     {
         Sandbox = new AiSandboxOptions
         {
@@ -77,6 +196,7 @@ public sealed class AiSandboxClientTests
             ApiKey = "sbx-test",
             Template = "base",
             CommandTimeoutSeconds = commandTimeoutSeconds,
+            FileTransferTimeoutSeconds = fileTransferTimeoutSeconds,
         },
     };
 
@@ -90,6 +210,28 @@ public sealed class AiSandboxClientTests
         BinaryPrimitives.WriteUInt32BigEndian(envelope.AsSpan(1, 4), (uint)payload.Length);
         payload.CopyTo(envelope, 5);
         return envelope;
+    }
+
+    private sealed class RecordingFactory(
+        Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> respond) : IHttpClientFactory
+    {
+        public int Calls { get; private set; }
+
+#pragma warning disable CA2000 // The HttpClient disposes the handler it is handed.
+        public HttpClient CreateClient(string name) => new(new Handler(this, respond), disposeHandler: true);
+#pragma warning restore CA2000
+
+        private sealed class Handler(
+            RecordingFactory owner,
+            Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> respond) : HttpMessageHandler
+        {
+            protected override Task<HttpResponseMessage> SendAsync(
+                HttpRequestMessage request, CancellationToken cancellationToken)
+            {
+                owner.Calls++;
+                return respond(request, cancellationToken);
+            }
+        }
     }
 
     /// <summary>Answers every request with the given stream body; counts how often it was asked.</summary>

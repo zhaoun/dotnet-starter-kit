@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { installAdminShellMocks } from "./shell-mocks";
 
 const ACCESS_KEY = "fsh.admin.accessToken";
 const REFRESH_KEY = "fsh.admin.refreshToken";
@@ -60,6 +61,7 @@ export async function seedAuthedSession(page: Page, user: SeededUser) {
       permsKey: PERMS_KEY,
     },
   );
+  await installAdminShellMocks(page, user.permissions ?? []);
 }
 
 export const TEST_USER: SeededUser = {

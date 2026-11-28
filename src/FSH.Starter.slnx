@@ -16,6 +16,7 @@
   <Folder Name="/Modules/Ai/">
     <Project Path="Modules/Ai/Modules.Ai.Contracts/Modules.Ai.Contracts.csproj" />
     <Project Path="Modules/Ai/Modules.Ai/Modules.Ai.csproj" />
+    <Project Path="Modules/Ai/Modules.Ai.Platform/Modules.Ai.Platform.csproj" />
   </Folder>
   <Folder Name="/Modules/Auditing/">
     <Project Path="Modules/Auditing/Modules.Auditing.Contracts/Modules.Auditing.Contracts.csproj" />

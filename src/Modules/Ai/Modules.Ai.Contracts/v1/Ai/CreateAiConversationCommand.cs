@@ -1,3 +1,4 @@
+using FSH.Modules.Ai.Contracts.Dtos;
 using Mediator;
 
 namespace FSH.Modules.Ai.Contracts.v1.Ai;
@@ -9,4 +10,7 @@ namespace FSH.Modules.Ai.Contracts.v1.Ai;
 /// model is resolved from the tenant/platform default at send time. A supplied id must exist and be
 /// configured, otherwise the request is rejected with a localized 400.
 /// </summary>
-public sealed record CreateAiConversationCommand(string? Title = null, string? ModelId = null) : ICommand<Guid>;
+public sealed record CreateAiConversationCommand(
+    string? Title = null,
+    string? ModelId = null,
+    AiApprovalMode ApprovalMode = AiApprovalMode.AskEveryTime) : ICommand<Guid>;

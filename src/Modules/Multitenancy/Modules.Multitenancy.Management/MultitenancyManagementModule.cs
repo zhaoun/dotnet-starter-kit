@@ -33,7 +33,7 @@ namespace FSH.Modules.Multitenancy.Management;
 /// PLATFORM plane of the Multitenancy bounded context: the SaaS vendor control plane. Tenant
 /// creation, activation, renewal/validity overrides, the operator tenant list, the provisioning
 /// pipeline and the daily expiry scan all live here, in their own assembly, so a private/on-prem
-/// host can omit the whole thing at build time (no <c>#if</c>, no runtime flag — the binary simply
+/// host can omit the whole thing at build time (no conditional compilation, no runtime flag — the binary simply
 /// does not contain it).
 ///
 /// What stays in core (<see cref="MultitenancyModule"/>, order 200): the tenant catalog storage,

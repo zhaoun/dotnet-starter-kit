@@ -39,6 +39,7 @@ import {
 import { useAuth } from "@/auth/use-auth";
 import { useUserDisplay } from "@/lib/use-user-display";
 import { ApiRequestError } from "@/lib/api-client";
+import { FileRevisionsPanel } from "@/components/file/file-revisions-panel";
 import { formatBytes } from "@/hooks/use-file-upload";
 import { cn } from "@/lib/cn";
 import { formatDateTimeMono } from "@/lib/list-helpers";
@@ -54,6 +55,12 @@ type Props = {
    *  and clear its `selectedFileId` state to dismiss the dialog. Omit to render
    *  the dialog as read-only (no delete affordance). */
   onDeleted?: (fileAssetId: string) => void;
+  revisionUpload?: {
+    categoryFor: (file: File) => string;
+    allowedExtensions: string[];
+    maxBytes: number;
+  };
+  onCurrentChanged?: (fileAssetId: string) => void;
 };
 
 /**
@@ -67,16 +74,27 @@ type Props = {
  * For private files, the URL is minted on demand via /url; public files use the
  * durable publicUrl shipped on the metadata DTO.
  */
-export function FilePreviewDialog({ fileAssetId, initial, onClose, onDeleted }: Props) {
+export function FilePreviewDialog({
+  fileAssetId,
+  initial,
+  onClose,
+  onDeleted,
+  revisionUpload,
+  onCurrentChanged,
+}: Props) {
   const { t } = useTranslation("files");
   const open = fileAssetId !== null;
   const { user } = useAuth();
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [confirmingPublic, setConfirmingPublic] = useState(false);
 
   // Reset the inline confirm state every time the dialog closes so the next file
   // opens cleanly in its non-armed state. Adjusted during render, not in an effect.
   if (!open && confirmingDelete) {
     setConfirmingDelete(false);
+  }
+  if (!open && confirmingPublic) {
+    setConfirmingPublic(false);
   }
 
   const deleteMutation = useMutation({
@@ -108,6 +126,7 @@ export function FilePreviewDialog({ fileAssetId, initial, onClose, onDeleted }: 
     mutationFn: (next: typeof Visibility[keyof typeof Visibility]) =>
       changeFileVisibility(fileAssetId!, next),
     onSuccess: (dto) => {
+      setConfirmingPublic(false);
       metaQuery.refetch();
       toast.success(
         dto.visibility === Visibility.Public
@@ -131,6 +150,19 @@ export function FilePreviewDialog({ fileAssetId, initial, onClose, onDeleted }: 
     !!metaQuery.data &&
     !!user?.id &&
     metaQuery.data.createdByUserId === user.id;
+
+  const requestVisibilityChange = (next: typeof Visibility[keyof typeof Visibility]) => {
+    if (next === Visibility.Public && (metaQuery.data?.currentVersionNumber ?? 0) > 1) {
+      setConfirmingPublic(true);
+      return;
+    }
+    visibilityMutation.mutate(next);
+  };
+
+  const handleCurrentChanged = (dto: FileAssetDto) => {
+    void metaQuery.refetch();
+    onCurrentChanged?.(dto.id);
+  };
 
   // Private files need a presigned GET to render — fetch lazily once we know visibility.
   // Ask for ?inline=true so the URL carries Content-Disposition: inline, letting the
@@ -180,12 +212,35 @@ export function FilePreviewDialog({ fileAssetId, initial, onClose, onDeleted }: 
                 downloadUrl={downloadQuery.data?.url}
                 onUrlError={() => void downloadQuery.refetch()}
               />
+              {confirmingPublic ? (
+                <div className="space-y-3 rounded-xl border border-[var(--color-primary)] bg-[var(--color-muted)] p-4">
+                  <p className="text-sm text-[var(--color-foreground)]">{t("preview.confirmPublicHistory")}</p>
+                  <div className="flex justify-end gap-2">
+                    <Button size="sm" variant="outline" onClick={() => setConfirmingPublic(false)}>
+                      {t("preview.cancel")}
+                    </Button>
+                    <Button size="sm" onClick={() => visibilityMutation.mutate(Visibility.Public)}>
+                      {t("preview.confirmPublicButton")}
+                    </Button>
+                  </div>
+                </div>
+              ) : null}
               <MetadataPanel
                 file={metaQuery.data}
                 isUploader={isUploader}
-                onChangeVisibility={(next) => visibilityMutation.mutate(next)}
+                onChangeVisibility={requestVisibilityChange}
                 visibilityPending={visibilityMutation.isPending}
               />
+              {revisionUpload ? (
+                <FileRevisionsPanel
+                  file={metaQuery.data}
+                  canModify={isUploader}
+                  categoryFor={revisionUpload.categoryFor}
+                  allowedExtensions={revisionUpload.allowedExtensions}
+                  maxBytes={revisionUpload.maxBytes}
+                  onCurrentChanged={handleCurrentChanged}
+                />
+              ) : null}
             </>
           )}
         </DialogBody>

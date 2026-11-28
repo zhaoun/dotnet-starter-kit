@@ -34,8 +34,13 @@ public sealed class AiSandboxClient(IOptions<AiOptions> options, IHttpClientFact
     /// </summary>
     public const string ExecutionHttpClientName = "AiSandboxExecution";
 
+    public const long MaxFileBytes = 32 * 1024 * 1024;
+    public const int MaxFrameBytes = 1024 * 1024;
+    private const int ProcessKillGraceSeconds = 5;
+
     // envd is addressed as a port-prefixed subdomain of the sandbox root domain, never as a path.
     private const int EnvdPort = 49983;
+    private const string EnvdUser = "user";
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -93,8 +98,8 @@ public sealed class AiSandboxClient(IOptions<AiOptions> options, IHttpClientFact
     }
 
     /// <summary>
-    /// Run a shell command in the sandbox and collect its output. Only text crosses back into this
-    /// process; file bytes never do. The command is killed after <paramref name="timeout"/>, or
+    /// Run a shell command in the sandbox and collect its text output. File bytes use the dedicated
+    /// transfer methods below. The command is killed after <paramref name="timeout"/>, or
     /// <see cref="AiSandboxOptions.CommandTimeoutSeconds"/> when it is not supplied; a caller
     /// cancellation is never mistaken for that timeout.
     /// </summary>
@@ -110,14 +115,14 @@ public sealed class AiSandboxClient(IOptions<AiOptions> options, IHttpClientFact
         AiSandboxOptions settings = RequireConfigured();
         TimeSpan limit = timeout ?? TimeSpan.FromSeconds(settings.CommandTimeoutSeconds);
         using CancellationTokenSource bound = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        bound.CancelAfter(limit);
+        bound.CancelAfter(limit + TimeSpan.FromSeconds(ProcessKillGraceSeconds));
 
         try
         {
             using HttpClient http = httpClientFactory.CreateClient(ExecutionHttpClientName);
             using HttpRequestMessage request = new(HttpMethod.Post, new Uri(EnvdUri(settings, sandbox), "/process.Process/Start"))
             {
-                Content = new ByteArrayContent(StartEnvelope(command)),
+                Content = new ByteArrayContent(StartEnvelope(command, limit)),
                 Version = System.Net.HttpVersion.Version11,
                 VersionPolicy = HttpVersionPolicy.RequestVersionOrHigher,
             };
@@ -137,7 +142,111 @@ public sealed class AiSandboxClient(IOptions<AiOptions> options, IHttpClientFact
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            throw new TimeoutException($"The command exceeded the {(int)limit.TotalSeconds}s limit.");
+            throw new TimeoutException($"The command exceeded the {(int)limit.TotalSeconds}s limit and did not terminate within the grace period.");
+        }
+    }
+
+    // ── files ─────────────────────────────────────────────────────────────────
+
+    public async Task UploadFileAsync(
+        AiSandbox sandbox,
+        string path,
+        Stream content,
+        long? contentLength = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(sandbox);
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        ArgumentNullException.ThrowIfNull(content);
+        if (contentLength is < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(contentLength));
+        }
+
+        if (contentLength > MaxFileBytes)
+        {
+            throw new InvalidDataException(
+                $"The file exceeds the {MaxFileBytes} byte sandbox transfer limit.");
+        }
+
+        AiSandboxOptions settings = RequireConfigured();
+        using CancellationTokenSource bound = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        bound.CancelAfter(TimeSpan.FromSeconds(settings.FileTransferTimeoutSeconds));
+
+        try
+        {
+            using HttpClient http = httpClientFactory.CreateClient(ExecutionHttpClientName);
+            using HttpRequestMessage request = new(HttpMethod.Post, FileUri(settings, sandbox, path));
+            using Stream limited = new BoundedStream(content, MaxFileBytes);
+            using StreamContent file = new(limited);
+            if (contentLength is not null)
+            {
+                file.Headers.ContentLength = contentLength;
+            }
+
+            using MultipartFormDataContent form = new();
+            form.Add(file, "file", FileName(path));
+            request.Content = form;
+            AddEnvdHeaders(request, settings, sandbox);
+
+            using HttpResponseMessage response = await http
+                .SendAsync(request, bound.Token).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+            {
+                await ThrowFailure(response, bound.Token).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new TimeoutException(
+                $"The file transfer exceeded the {settings.FileTransferTimeoutSeconds}s limit.");
+        }
+    }
+
+    public async Task DownloadFileAsync(
+        AiSandbox sandbox,
+        string path,
+        Func<AiSandboxFileContent, CancellationToken, Task> consume,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(sandbox);
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        ArgumentNullException.ThrowIfNull(consume);
+
+        AiSandboxOptions settings = RequireConfigured();
+        using CancellationTokenSource bound = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        bound.CancelAfter(TimeSpan.FromSeconds(settings.FileTransferTimeoutSeconds));
+
+        try
+        {
+            using HttpClient http = httpClientFactory.CreateClient(ExecutionHttpClientName);
+            using HttpRequestMessage request = new(HttpMethod.Get, FileUri(settings, sandbox, path));
+            AddEnvdHeaders(request, settings, sandbox);
+
+            using HttpResponseMessage response = await http
+                .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, bound.Token).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+            {
+                await ThrowFailure(response, bound.Token).ConfigureAwait(false);
+            }
+
+            long? length = response.Content.Headers.ContentLength;
+            if (length > MaxFileBytes)
+            {
+                throw new InvalidDataException(
+                    $"The sandbox file exceeds the {MaxFileBytes} byte transfer limit.");
+            }
+
+            Stream content = await response.Content.ReadAsStreamAsync(bound.Token).ConfigureAwait(false);
+            await consume(new AiSandboxFileContent(
+                new BoundedStream(content, MaxFileBytes),
+                length,
+                response.Content.Headers.ContentType?.MediaType), bound.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new TimeoutException(
+                $"The file transfer exceeded the {settings.FileTransferTimeoutSeconds}s limit.");
         }
     }
 
@@ -186,6 +295,17 @@ public sealed class AiSandboxClient(IOptions<AiOptions> options, IHttpClientFact
             CultureInfo.InvariantCulture, $"https://{EnvdPort}-{sandbox.SandboxId}.{host}"));
     }
 
+    // AGSX's /files handler requires the user as a query argument even when Basic Auth is present.
+    private static Uri FileUri(AiSandboxOptions settings, AiSandbox sandbox, string path) =>
+        new(EnvdUri(settings, sandbox), $"/files?path={Uri.EscapeDataString(path)}&username={EnvdUser}");
+
+    private static string FileName(string path)
+    {
+        int separator = path.LastIndexOf('/', StringComparison.Ordinal);
+        string name = path[(separator + 1)..];
+        return name.Length == 0 ? "file" : name;
+    }
+
     private static void AddEnvdHeaders(HttpRequestMessage request, AiSandboxOptions settings, AiSandbox sandbox)
     {
         request.Headers.TryAddWithoutValidation("Connect-Protocol-Version", "1");
@@ -203,7 +323,7 @@ public sealed class AiSandboxClient(IOptions<AiOptions> options, IHttpClientFact
         // name — AGSX reports 0.2.10, which is below the cutoff.
         if (IsOlderEnvd(sandbox.EnvdVersion))
         {
-            string credentials = Convert.ToBase64String(Encoding.UTF8.GetBytes("user:"));
+            string credentials = Convert.ToBase64String(Encoding.UTF8.GetBytes($"{EnvdUser}:"));
             request.Headers.Authorization = new AuthenticationHeaderValue("Basic", credentials);
         }
 
@@ -218,8 +338,12 @@ public sealed class AiSandboxClient(IOptions<AiOptions> options, IHttpClientFact
     private static bool IsOlderEnvd(string version) =>
         !Version.TryParse(version, out Version? parsed) || parsed < new Version(0, 4, 0);
 
-    private static byte[] StartEnvelope(string command)
+    private static byte[] StartEnvelope(string command, TimeSpan limit)
     {
+        string seconds = Math.Max(1, (int)Math.Ceiling(limit.TotalSeconds))
+            .ToString(CultureInfo.InvariantCulture);
+        string encoded = Convert.ToBase64String(Encoding.UTF8.GetBytes(command));
+        string bounded = $"timeout --signal=TERM --kill-after=5s {seconds}s /bin/bash -lc \"$(printf '%s' '{encoded}' | base64 -d)\"";
         using MemoryStream stream = new();
         using (Utf8JsonWriter writer = new(stream))
         {
@@ -231,7 +355,7 @@ public sealed class AiSandboxClient(IOptions<AiOptions> options, IHttpClientFact
             writer.WriteStartArray();
             writer.WriteStringValue("-l");
             writer.WriteStringValue("-c");
-            writer.WriteStringValue(command);
+            writer.WriteStringValue(bounded);
             writer.WriteEndArray();
             writer.WriteEndObject();
             writer.WriteBoolean("stdin", false);
@@ -261,8 +385,13 @@ public sealed class AiSandboxClient(IOptions<AiOptions> options, IHttpClientFact
         while (await ReadExactlyAsync(stream, header, cancellationToken).ConfigureAwait(false))
         {
             byte flags = header[0];
-            int length = checked((int)BinaryPrimitives.ReadUInt32BigEndian(header.AsSpan(1, 4)));
-            byte[] payload = new byte[length];
+            uint length = BinaryPrimitives.ReadUInt32BigEndian(header.AsSpan(1, 4));
+            if (length > MaxFrameBytes)
+            {
+                throw new InvalidDataException($"The sandbox returned a {length} byte frame, over the {MaxFrameBytes} byte limit.");
+            }
+
+            byte[] payload = new byte[(int)length];
             await stream.ReadExactlyAsync(payload, cancellationToken).ConfigureAwait(false);
 
             // A zero-length envelope is legal in connect-RPC; parsing it as JSON would throw.
@@ -332,7 +461,7 @@ public sealed class AiSandboxClient(IOptions<AiOptions> options, IHttpClientFact
 
         if (end.TryGetProperty("status", out JsonElement status)
             && status.GetString() is { } text
-            && text.LastIndexOf(' ') is int split
+            && text.LastIndexOf(' ', StringComparison.Ordinal) is int split
             && int.TryParse(text[(split + 1)..], NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsed))
         {
             return parsed;
@@ -384,6 +513,75 @@ public sealed class AiSandboxClient(IOptions<AiOptions> options, IHttpClientFact
         }
 
         return true;
+    }
+
+    private sealed class BoundedStream(Stream inner, long maximum) : Stream
+    {
+        private long _read;
+
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+        public override int Read(byte[] buffer, int offset, int count) =>
+            Read(buffer.AsSpan(offset, count));
+
+        public override int Read(Span<byte> buffer)
+        {
+            if (buffer.Length == 0)
+            {
+                return 0;
+            }
+
+            int allowed = (int)Math.Min(buffer.Length, maximum - _read);
+            if (allowed == 0)
+            {
+                Span<byte> probe = stackalloc byte[1];
+                if (inner.Read(probe) == 0)
+                {
+                    return 0;
+                }
+
+                throw new InvalidDataException(
+                    $"The file exceeds the {maximum} byte sandbox transfer limit.");
+            }
+
+            int read = inner.Read(buffer[..allowed]);
+            _read += read;
+            return read;
+        }
+
+        public override async ValueTask<int> ReadAsync(
+            Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (buffer.Length == 0)
+            {
+                return 0;
+            }
+
+            int allowed = (int)Math.Min(buffer.Length, maximum - _read);
+            if (allowed == 0)
+            {
+                if (await inner.ReadAsync(buffer[..1], cancellationToken).ConfigureAwait(false) == 0)
+                {
+                    return 0;
+                }
+
+                throw new InvalidDataException(
+                    $"The file exceeds the {maximum} byte sandbox transfer limit.");
+            }
+
+            int read = await inner.ReadAsync(buffer[..allowed], cancellationToken).ConfigureAwait(false);
+            _read += read;
+            return read;
+        }
+
+        public override void Flush() => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 
     private static async Task ThrowFailure(HttpResponseMessage response, CancellationToken cancellationToken)

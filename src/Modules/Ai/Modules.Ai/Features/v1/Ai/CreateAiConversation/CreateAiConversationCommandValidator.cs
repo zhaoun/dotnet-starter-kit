@@ -22,6 +22,7 @@ public sealed class CreateAiConversationCommandValidator : AbstractValidator<Cre
 
         // Title is optional — an empty one falls back to AiConversation.DefaultTitle. Only bound it.
         RuleFor(x => x.Title).MaximumLength(200);
+        RuleFor(x => x.ApprovalMode).IsInEnum();
 
         // ModelId is optional. When supplied it must name a catalog model whose provider is fully
         // configured (endpoint + key); an unknown or unconfigured id is a localized 400 here rather than

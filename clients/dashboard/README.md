@@ -2,7 +2,7 @@
 
 Tenant-facing dashboard for the FullStackHero .NET Starter Kit. Shows realtime telemetry over Server-Sent Events, current-period usage vs. plan limits (Recharts), and billing history.
 
-Built with React 19, Vite 7, TypeScript, TanStack Query, React Router, Tailwind 4 + shadcn/ui, and Recharts. Standalone — not part of a pnpm workspace — so it plugs into .NET Aspire as a plain `ExecutableResource`.
+Built with React 19, Vite 8, TypeScript 6, TanStack Query, React Router 7, Tailwind 4 + shadcn/ui, and Recharts. Standalone — not part of a pnpm workspace — so it plugs into .NET Aspire as a plain `ExecutableResource`.
 
 ## Prerequisites
 
@@ -34,7 +34,7 @@ npm install
 npm run dev          # http://localhost:5174
 ```
 
-The dev server proxies `/api`, `/openapi`, and `/scalar` to `VITE_API_BASE_URL` (default `http://localhost:5030`).
+The dev server proxies `/api`, `/openapi`, and `/scalar` to `VITE_API_BASE_URL` (default `https://localhost:7030`).
 
 ## Scripts
 
@@ -44,13 +44,16 @@ The dev server proxies `/api`, `/openapi`, and `/scalar` to `VITE_API_BASE_URL` 
 | `npm run build`   | `tsc -b` + `vite build` → `dist/`    |
 | `npm run preview` | Preview the production build         |
 | `npm run lint`    | ESLint (flat config)                 |
+| `npm run build:private` | Build the on-prem dashboard and scan it for SaaS code |
+| `npm run test:e2e:private` | Route-mocked private-edition Playwright tests |
 
 ## Configuration
 
 | Variable              | Default                  | Purpose                                       |
 |-----------------------|--------------------------|-----------------------------------------------|
-| `VITE_API_BASE_URL`   | `http://localhost:5030`  | API origin used by the dev proxy              |
-| `VITE_DEFAULT_TENANT` | `root`                   | Default tenant header for unauthenticated calls |
+| `VITE_API_BASE_URL`   | `https://localhost:7030` | API origin used by the dev proxy only         |
+
+Runtime `apiBase`, `defaultTenant`, `demoMode`, and deployment language come from `/config.json`; do not use `VITE_*` for runtime configuration.
 
 ## Architecture
 

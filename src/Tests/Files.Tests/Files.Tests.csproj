@@ -17,6 +17,8 @@
 		<PackageReference Include="xunit.v3.mtp-off" />
 		<PackageReference Include="xunit.runner.visualstudio" />
 		<PackageReference Include="coverlet.collector" />
+		<!-- Domain, EF mapping and cleanup tests use the repository's existing InMemory provider. -->
+		<PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" />
 	</ItemGroup>
 
 	<ItemGroup>

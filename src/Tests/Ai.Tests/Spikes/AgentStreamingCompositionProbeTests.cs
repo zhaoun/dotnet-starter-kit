@@ -52,9 +52,13 @@ public sealed class AgentStreamingCompositionProbeTests(ITestOutputHelper output
 
         await using WebApplication app = builder.Build();
         app.UseMiddleware<AuditHttpMiddleware>();
-        app.MapAGUIServer("/agent", _ => client.AsHarnessAgent(new HarnessAgentOptions
+#pragma warning disable CA2000 // Ownership transfers to the agent, which the host owns per request.
+        IterationLimitSummaryChatClient summarizingClient = new(client, maxIterations: 4);
+#pragma warning restore CA2000
+        app.MapAGUIServer("/agent", _ => summarizingClient.AsHarnessAgent(new HarnessAgentOptions
         {
             Name = "ai",
+            MaximumIterationsPerRequest = 4,
             DisableTodoProvider = true,
             DisableAgentModeProvider = true,
             DisableFileMemory = true,

@@ -94,7 +94,7 @@
   "perm.group.webhooks": "Webhooks",
   "perm.blurb.webhooks": "Manage outbound webhook subscriptions and inspect their deliveries.",
   "perm.group.ai": "AI",
-  "perm.blurb.ai": "Monitor AI provider account balances and platform-wide token spend. Reserved for the root-tenant operator.",
+  "perm.blurb.ai": "Monitor AI provider balances, platform-wide token spend and sandbox operations; manage runtime settings, tenant model access and built-in extensions. Reserved for the root-tenant operator.",
   "perm.entry.Permissions.Tenants.View": "View tenants",
   "perm.entry.Permissions.Tenants.Create": "Create tenants",
   "perm.entry.Permissions.Tenants.Update": "Update tenants",
@@ -129,6 +129,11 @@
   "perm.entry.Permissions.Webhooks.Create": "Create webhook subscriptions",
   "perm.entry.Permissions.Webhooks.Delete": "Delete webhook subscriptions",
   "perm.entry.Permissions.Webhooks.Test": "Send test webhook deliveries",
-  "perm.entry.Permissions.Ai.Monitor": "Monitor AI providers & platform usage",
-  "perm.entry.Permissions.Ai.ManageTenant": "Manage tenant AI model access"
+  "perm.entry.Permissions.Ai.Monitor": "Monitor tenant AI sandbox status",
+  "perm.entry.Permissions.Ai.MonitorPlatform": "Monitor AI providers & platform usage",
+  "perm.entry.Permissions.Ai.MonitorSandboxes": "Monitor sandbox operations & instances",
+  "perm.entry.Permissions.Ai.ManageSandboxTools": "Manage Tencent AGSX sandbox tools",
+  "perm.entry.Permissions.Ai.ManageSettings": "Manage AI runtime settings",
+  "perm.entry.Permissions.Ai.ManageTenant": "Manage tenant AI model access",
+  "perm.entry.Permissions.Ai.ManageExtensions": "View and manage built-in AI extensions"
 }

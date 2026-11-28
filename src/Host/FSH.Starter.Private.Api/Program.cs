@@ -17,7 +17,7 @@ using System.Text.Json.Serialization;
 // What makes this a separate artifact rather than a configuration of the SaaS binary: the SaaS-only
 // assemblies (Modules.Billing*, Modules.Multitenancy.Management, Modules.Identity.Management,
 // Modules.Notifications.Platform, FSH.Platform.Migrations.PostgreSQL) are not referenced by this project
-// at all. No #if, no runtime edition flag, no dormant platform code in the shipped binaries — the edition
+// at all. No conditional compilation, no runtime edition flag, no dormant platform code in the shipped binaries — the edition
 // difference is which assemblies are here, plus the two explicit registration lists below.
 
 var builder = WebApplication.CreateBuilder(args);
@@ -43,6 +43,14 @@ if (builder.Environment.IsProduction() && !dumpEndpoints)
     Require(config, "DatabaseOptions:ConnectionString");
     Require(config, "JwtOptions:SigningKey");
     Require(config, "PrivateOptions:DataDirectory");
+
+    if (!string.Equals(config["Storage:Provider"], "s3", StringComparison.OrdinalIgnoreCase))
+    {
+        throw new InvalidOperationException("Storage:Provider must be 's3' in Production; local storage is development-only.");
+    }
+
+    Require(config, "Storage:S3:Bucket");
+    Require(config, "Storage:S3:PresignServiceUrl");
     Require(config, "PrivateOptions:TenantIdentifier");
 
     // CachingOptions:Redis is deliberately not required: a single-node private installation runs on the
@@ -177,7 +185,14 @@ if (dumpEndpoints)
     }
     finally
     {
-        await app.StopAsync().ConfigureAwait(false);
+        try
+        {
+            await app.StopAsync().ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            // net11 propagates hosted-service stop failures; Hangfire's stop race must not corrupt the dump exit code.
+        }
     }
 }
 

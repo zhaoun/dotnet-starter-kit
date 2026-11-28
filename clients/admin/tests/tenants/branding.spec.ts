@@ -83,7 +83,7 @@ test.beforeEach(async ({ page }) => {
     isActive: true,
     emailConfirmed: true,
   });
-  await mockJsonResponse(page, "**/api/v1/identity/permissions", []);
+  await mockJsonResponse(page, "**/api/v1/identity/permissions", ROOT_PERMS);
   await mockJsonResponse(page, `**/api/v1/tenants/${TENANT_ID}/status`, TENANT);
   await mockJsonResponse(
     page,

@@ -17,6 +17,10 @@ public sealed class AiSandboxCapabilities
 
     public AiSandboxSupport Persistent { get; init; }
 
+    public AiSandboxSupport Inventory { get; init; }
+
+    public AiSandboxSupport Quota { get; init; }
+
     /// <summary>Account ceiling on concurrent sandboxes, null when the vendor publishes none.</summary>
     public long? MaxConcurrentInstances { get; init; }
 
@@ -41,6 +45,8 @@ public sealed class AiSandboxCapabilities
                 Snapshot = AiSandboxSupport.Supported,
                 StorageMounts = AiSandboxSupport.Supported,
                 Persistent = AiSandboxSupport.Unknown,
+                Inventory = AiSandboxSupport.Supported,
+                Quota = AiSandboxSupport.Supported,
                 MaxTimeoutSeconds = 300,
             };
         }

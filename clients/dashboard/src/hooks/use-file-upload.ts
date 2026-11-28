@@ -2,7 +2,9 @@ import { useCallback, useRef, useState } from "react";
 import type { ParseKeys, TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import {
+  finalizeRevisionUpload,
   finalizeUpload,
+  requestRevisionUploadUrl,
   requestUploadUrl,
   type FileAssetDto,
   type RequestUploadUrlInput,
@@ -30,6 +32,11 @@ export type UploadOptions = {
   maxBytes?: number;
 };
 
+export type UploadTarget = {
+  fileAssetId: string;
+  note?: string;
+};
+
 export type UploadProgress = {
   /** File-system name of the upload. */
   fileName: string;
@@ -50,8 +57,8 @@ export type UploadProgress = {
 };
 
 export type UseFileUploadResult = {
-  /** Begin a single upload. Resolves with the finalized FileAssetDto, or rejects on failure. */
-  upload: (file: File) => Promise<FileAssetDto>;
+  /** Begin a new file or a revision upload. Resolves with the current FileAssetDto. */
+  upload: (file: File, target?: UploadTarget) => Promise<FileAssetDto>;
   /** Live progress snapshot — re-renders the consumer on every change. */
   progress: UploadProgress | null;
   /** Convenience: true while the hook is mid-flight. */
@@ -112,9 +119,10 @@ export function useFileUpload(options: UploadOptions): UseFileUploadResult {
   }, []);
 
   const upload = useCallback(
-    async (file: File): Promise<FileAssetDto> => {
+    async (file: File, target?: UploadTarget): Promise<FileAssetDto> => {
       cancelledRef.current = false;
       const opts: UploadOptions = { ...DEFAULT_OPTIONS, ...options };
+      const idempotencyKey = crypto.randomUUID();
 
       // ── Client-side guard rails (defense-in-depth) ─────────────
       if (opts.allowedExtensions && opts.allowedExtensions.length > 0) {
@@ -173,25 +181,42 @@ export function useFileUpload(options: UploadOptions): UseFileUploadResult {
       // ── Step 1 — mint the presigned URL ─────────────────────────
       const resolvedCategory =
         typeof opts.category === "function" ? opts.category(file) : opts.category;
-      const requestInput: RequestUploadUrlInput = {
-        ownerType: opts.ownerType ?? DEFAULT_OPTIONS.ownerType,
-        ownerId: opts.ownerId ?? null,
-        fileName: file.name,
-        contentType: file.type || "application/octet-stream",
-        sizeBytes: file.size,
-        visibility: opts.visibility ?? DEFAULT_OPTIONS.visibility,
-        category: resolvedCategory,
-      };
 
       let presigned;
       try {
-        presigned = await requestUploadUrl(requestInput);
+        if (target) {
+          presigned = await requestRevisionUploadUrl(
+            target.fileAssetId,
+            {
+              fileName: file.name,
+              contentType: file.type || "application/octet-stream",
+              sizeBytes: file.size,
+              category: resolvedCategory,
+              note: target.note,
+            },
+            idempotencyKey,
+          );
+        } else {
+          const requestInput: RequestUploadUrlInput = {
+            ownerType: opts.ownerType ?? DEFAULT_OPTIONS.ownerType,
+            ownerId: opts.ownerId ?? null,
+            fileName: file.name,
+            contentType: file.type || "application/octet-stream",
+            sizeBytes: file.size,
+            visibility: opts.visibility ?? DEFAULT_OPTIONS.visibility,
+            category: resolvedCategory,
+          };
+          presigned = await requestUploadUrl(requestInput, idempotencyKey);
+        }
       } catch (e) {
         const message = describeUploadError(e, t);
         setProgress((p) =>
           p ? { ...p, status: "error", error: message } : null,
         );
         throw e;
+      }
+      if (target && !presigned.revisionId) {
+        throw new Error("Revision upload response did not include a revision id.");
       }
       if (cancelledRef.current) throw new UploadError("upload.cancelled");
 
@@ -228,7 +253,9 @@ export function useFileUpload(options: UploadOptions): UseFileUploadResult {
       // ── Step 3 — finalize ──────────────────────────────────────
       let dto: FileAssetDto;
       try {
-        dto = await finalizeUpload(presigned.fileAssetId);
+        dto = target && presigned.revisionId
+          ? await finalizeRevisionUpload(target.fileAssetId, presigned.revisionId, idempotencyKey)
+          : await finalizeUpload(presigned.fileAssetId, idempotencyKey);
       } catch (e) {
         const message = describeUploadError(e, t);
         setProgress((p) => (p ? { ...p, status: "error", error: message } : null));

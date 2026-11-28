@@ -3,9 +3,10 @@ using Finbuckle.MultiTenant.Abstractions;
 using FSH.Framework.Persistence;
 using FSH.Framework.Quota;
 using FSH.Framework.Shared.Multitenancy;
-using FSH.Framework.Shared.Quota;
 using FSH.Framework.Storage.Services;
+using FSH.Modules.Files.Contracts.v1.DTOs;
 using FSH.Modules.Files.Data;
+using FSH.Modules.Files.Domain;
 using Hangfire;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -15,9 +16,10 @@ using Microsoft.Extensions.Options;
 namespace FSH.Modules.Files.Jobs;
 
 /// <summary>
-/// Daily purge of soft-deleted FileAsset rows past the retention window, in every tenant. Hard-deletes
-/// the row, removes the bytes from storage, and refunds the owning tenant's quota (the bytes were
-/// debited at finalize time).
+/// Daily purge of soft-deleted files past the retention window. Every distinct final object and
+/// leftover staging object is removed before any database row is hard-deleted. Object bytes are
+/// refunded only by <c>QuotaMeteredStorageService.RemoveAsync</c>; this job adjusts only pending
+/// reservations, avoiding a second refund for published content.
 /// </summary>
 public sealed class PurgeDeletedFilesJob(
     IServiceScopeFactory scopeFactory,
@@ -29,8 +31,6 @@ public sealed class PurgeDeletedFilesJob(
     [AutomaticRetry(Attempts = 2, DelaysInSeconds = [300, 1800])]
     public async Task RunAsync(CancellationToken cancellationToken)
     {
-        // The recurring job is registered without a tenant, so none is resolved. Each tenant is purged
-        // inside its own context, which also points FilesDbContext at a tenant's dedicated database.
         List<AppTenantInfo> tenants;
         using (var scope = scopeFactory.CreateScope())
         {
@@ -62,68 +62,114 @@ public sealed class PurgeDeletedFilesJob(
                 .MultiTenantContext = new MultiTenantContext<AppTenantInfo>(tenant);
             var db = scope.ServiceProvider.GetRequiredService<FilesDbContext>();
 
-            // Soft-deleted rows are hidden by the soft-delete filter; lift only that one so the tenant
-            // filter stays on.
             var candidates = await db.FileAssets
+                .AsNoTracking()
                 .IgnoreQueryFilters([QueryFilters.SoftDelete])
                 .Where(f => f.IsDeleted && f.DeletedOnUtc != null && f.DeletedOnUtc < cutoff)
                 .ToListAsync(cancellationToken)
                 .ConfigureAwait(false);
-
             if (candidates.Count == 0)
             {
                 return 0;
             }
 
-            // Best-effort byte removal per file.
-            foreach (var f in candidates)
-            {
-                try
-                {
-                    await storage.RemoveAsync(f.StorageKey, cancellationToken).ConfigureAwait(false);
-                }
-                catch (Exception ex) when (ex is not OperationCanceledException)
-                {
-                    logger.LogWarning(ex, "Storage remove failed for {Key} for tenant {TenantId}",
-                        f.StorageKey, tenant.Id);
-                }
-            }
-
             var ids = candidates.Select(f => f.Id).ToList();
-            await db.FileAssets
-                .IgnoreQueryFilters([QueryFilters.SoftDelete])
-                .Where(f => ids.Contains(f.Id))
-                .ExecuteDeleteAsync(cancellationToken)
+            var revisions = await db.FileRevisions
+                .AsNoTracking()
+                .Where(r => ids.Contains(r.FileAssetId))
+                .ToListAsync(cancellationToken)
                 .ConfigureAwait(false);
+            var revisionsByAsset = revisions.ToLookup(r => r.FileAssetId);
+            var purged = new List<Guid>();
 
-            // Refund the bytes debited at finalize, under the tenant that owns them. Done after the
-            // rows are gone so a failed delete can't refund bytes that are still counted as stored.
-            var totalBytes = candidates.Sum(f => f.SizeBytes);
-            if (totalBytes > 0)
+            foreach (var asset in candidates)
             {
                 try
                 {
-                    await quotas.RecordAsync(tenant.Id, QuotaResource.StorageBytes, -totalBytes, cancellationToken)
-                        .ConfigureAwait(false);
+                    var assetRevisions = revisionsByAsset[asset.Id].ToList();
+                    foreach (var pending in assetRevisions.Where(r => r.Status == FileRevisionStatus.PendingUpload))
+                    {
+                        // Track the revision so the reconciled reservation survives a failed object delete.
+                        var tracked = db.FileRevisions.Local.FirstOrDefault(r => r.Id == pending.Id);
+                        if (tracked is null)
+                        {
+                            db.FileRevisions.Attach(pending);
+                            tracked = pending;
+                        }
+                        await FileCleanupSupport.ReconcilePendingReservationAsync(
+                            tracked, db, storage, quotas, tenant.Id, cancellationToken).ConfigureAwait(false);
+                    }
+
+                    var keys = FileCleanupSupport.FinalKeys(asset, assetRevisions)
+                        .Concat(FileCleanupSupport.StagingKeys(assetRevisions))
+                        .Distinct(StringComparer.Ordinal);
+                    foreach (var key in keys)
+                    {
+                        await FileCleanupSupport.RemoveAndConfirmAsync(storage, key, cancellationToken).ConfigureAwait(false);
+                    }
+
+                    purged.Add(asset.Id);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
-                    logger.LogWarning(ex, "Quota refund of {Bytes} bytes failed for tenant {TenantId}",
-                        totalBytes, tenant.Id);
+                    logger.LogWarning(ex,
+                        "Deleted file purge retained asset {FileAssetId} for tenant {TenantId} after a storage or quota failure",
+                        asset.Id, tenant.Id);
                 }
             }
+
+            if (purged.Count == 0)
+            {
+                return 0;
+            }
+
+            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+            if (FileCleanupSupport.IsInMemory(db))
+            {
+                // EF InMemory has no ExecuteUpdate/ExecuteDelete. The test harness has no soft-delete
+                // interceptor, so RemoveRange is a hard delete there; PostgreSQL keeps the bulk path.
+                var assetsToDelete = await db.FileAssets
+                    .IgnoreQueryFilters([QueryFilters.SoftDelete])
+                    .Where(f => purged.Contains(f.Id))
+                    .ToListAsync(cancellationToken)
+                    .ConfigureAwait(false);
+                var revisionsToDelete = await db.FileRevisions
+                    .Where(r => purged.Contains(r.FileAssetId))
+                    .ToListAsync(cancellationToken)
+                    .ConfigureAwait(false);
+                db.FileRevisions.RemoveRange(revisionsToDelete);
+                db.FileAssets.RemoveRange(assetsToDelete);
+                await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                // Clear the asset -> current revision pointer before removing the referenced rows.
+                await db.FileAssets
+                    .IgnoreQueryFilters([QueryFilters.SoftDelete])
+                    .Where(f => purged.Contains(f.Id))
+                    .ExecuteUpdateAsync(s => s.SetProperty(f => f.CurrentRevisionId, (Guid?)null), cancellationToken)
+                    .ConfigureAwait(false);
+                await db.FileRevisions
+                    .Where(r => purged.Contains(r.FileAssetId))
+                    .ExecuteDeleteAsync(cancellationToken)
+                    .ConfigureAwait(false);
+                await db.FileAssets
+                    .IgnoreQueryFilters([QueryFilters.SoftDelete])
+                    .Where(f => purged.Contains(f.Id))
+                    .ExecuteDeleteAsync(cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
 
             if (logger.IsEnabled(LogLevel.Information))
             {
-                logger.LogInformation("Hard-purged {Count} soft-deleted file assets ({Bytes} bytes) for tenant {TenantId}",
-                    candidates.Count, totalBytes, tenant.Id);
+                logger.LogInformation("Hard-purged {Count} soft-deleted file assets for tenant {TenantId}",
+                    purged.Count, tenant.Id);
             }
-
-            return candidates.Count;
+            return purged.Count;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            // One tenant's database being unreachable must not keep the other tenants' files around.
             logger.LogError(ex, "Deleted file purge failed for tenant {TenantId}", tenant.Id);
             return 0;
         }

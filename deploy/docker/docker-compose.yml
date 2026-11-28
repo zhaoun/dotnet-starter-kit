@@ -187,6 +187,14 @@ services:
       FrontendOptions__AllowedOrigins__0: ${FSH_ADMIN_URL}
       FrontendOptions__AllowedOrigins__1: ${FSH_DASHBOARD_URL}
       FrontendOptions__DefaultOrigin: ${FSH_DASHBOARD_URL}
+      Ai__Providers__deepseek__ApiKey: ${AI_DEEPSEEK_API_KEY:-}
+      Ai__Sandbox__ApiKey: ${AI_SANDBOX_API_KEY:-}
+      Ai__Sandbox__Domain: ${AI_SANDBOX_DOMAIN:-}
+      Ai__Sandbox__Template: ${AI_SANDBOX_TEMPLATE:-}
+      Ai__Sandbox__SecretId: ${AI_SANDBOX_SECRET_ID:-}
+      Ai__Sandbox__SecretKey: ${AI_SANDBOX_SECRET_KEY:-}
+      Ai__Sandbox__Region: ${AI_SANDBOX_REGION:-ap-guangzhou}
+      Ai__Sandbox__AllowPublicNetwork: ${AI_SANDBOX_ALLOW_PUBLIC_NETWORK:-false}
       OpenTelemetryOptions__Exporter__Otlp__Endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
     ports:
       - "${FSH_API_PORT:-8080}:8080"

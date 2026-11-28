@@ -58,6 +58,7 @@
   "nav.audits": "Audit trail",
   "nav.sessions": "Sessions",
   "nav.trash": "Trash",
+  "nav.extensions": "Extensions",
   "expiryBanner.expired": "Your subscription has expired. Contact your operator to renew and restore full access.",
   "expiryBanner.grace": "Your subscription expired — {{days}} of grace left (until {{date}}). Contact your operator to renew.",
   "expiryBanner.nearing": "Your subscription expires in {{days}}.",

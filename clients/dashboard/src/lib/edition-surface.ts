@@ -38,6 +38,8 @@ export type PaletteContext = {
 export type EditionSurface = {
   /** Sidebar / mobile-nav entries appended to the `operations` section. */
   navExtras?: NavSpec[];
+  /** Sidebar / mobile-nav entries appended to the `system` section. */
+  systemNavExtras?: NavSpec[];
   /** Banners rendered above the shell (subscription expiry, impersonation). */
   banners?: ReactNode;
   /** Commands appended to the palette's navigation group. Absent on a build with no billing screens. */

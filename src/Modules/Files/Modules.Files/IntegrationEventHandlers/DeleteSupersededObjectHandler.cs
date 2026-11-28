@@ -8,9 +8,10 @@ namespace FSH.Modules.Files.IntegrationEventHandlers;
 /// The durable half of a storage move. <see cref="FileStorageRelocator"/> tries to delete the old object
 /// right after committing the move, but that attempt can fail silently (the store swallows errors) or be
 /// lost to a crash, and on a Public → Private flip the leftover would stay anonymously readable under
-/// <c>public/</c>. This event commits in the same transaction as the move, so the outbox always delivers
-/// it; the handler deletes the old object if nothing references it and throws while it is still there,
-/// which makes the outbox retry with backoff.
+/// <c>public/</c>. This event also fires when the current revision switches to another immutable
+/// object; in that case the old object may be legitimate history. The handler therefore asks the
+/// relocator to delete only when neither a FileAsset snapshot nor any FileRevision references the key,
+/// and throws while an unreferenced object is still present so the outbox retries with backoff.
 /// </summary>
 public sealed class DeleteSupersededObjectHandler(FileStorageRelocator relocator)
     : IIntegrationEventHandler<FileStorageKeyChangedIntegrationEvent>

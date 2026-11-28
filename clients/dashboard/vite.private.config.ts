@@ -25,6 +25,23 @@ export default defineConfig(({ mode }) => {
     name: "fsh-private-dev-direct-api-config",
     apply: "serve",
     configureServer(server) {
+      server.middlewares.use((req, _res, next) => {
+        // Vite's dev HTML fallback defaults to index.html (the SaaS entry). The production build pins
+        // index.private.html through rolldownOptions.input; mirror that choice in dev so private routes
+        // and route-mocked tests exercise the private router rather than silently booting SaaS.
+        const [pathname, query] = (req.url ?? "").split("?");
+        if (
+          req.method === "GET" &&
+          req.headers.accept?.includes("text/html") &&
+          !pathname.startsWith("/@") &&
+          !pathname.startsWith("/src/") &&
+          !pathname.startsWith("/node_modules/") &&
+          !path.extname(pathname)
+        ) {
+          req.url = `/index.private.html${query ? `?${query}` : ""}`;
+        }
+        next();
+      });
       server.middlewares.use((req, res, next) => {
         const url = req.url ?? "";
         if (url !== "/config.json" && !url.startsWith("/config.json?")) {

@@ -1,3 +1,5 @@
+// Side-effect import first: registers private-only navigation before the shared shell reads nav-data.ts.
+import "@/edition.private";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "@/App.private";

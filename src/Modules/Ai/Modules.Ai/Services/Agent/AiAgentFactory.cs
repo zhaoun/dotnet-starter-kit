@@ -3,11 +3,13 @@ using System.Security.Cryptography;
 using System.Text;
 using FSH.Framework.Core.Exceptions;
 using FSH.Modules.Ai.Contracts.Dtos;
+using FSH.Modules.Ai.Contracts.RuntimeSettings;
 using FSH.Modules.Ai.Data;
 using FSH.Modules.Ai.Domain;
 using FSH.Modules.Ai.Exceptions;
 using FSH.Modules.Ai.Localization;
 using FSH.Modules.Ai.Services.Agent.Tools;
+using FSH.Modules.Ai.Services.Agent.Extensions;
 using FSH.Modules.Ai.Services.Sandboxes;
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
@@ -39,12 +41,19 @@ internal sealed class AiAgentFactory(
     AiTranscriptWriter writer,
     AiSandboxClient sandboxClient,
     AgentTools agentTools,
-    AiDbContext dbContext) : IAiAgentFactory
+    IAiRuntimeSettingsProvider runtimeSettings,
+    AiDbContext dbContext,
+    Services.Agent.Extensions.AiExtensionRuntime extensionRuntime) : IAiAgentFactory
 {
     /// <summary>Bumping this invalidates every stored session, which is the point after a tool change.</summary>
     private const string AgentDefinitionVersion = "1";
 
     public const string AgentName = "ai";
+
+    private const string WrapUpInstructions =
+        "If the runtime explicitly notifies you that the tool-iteration limit has been reached, stop using tools and "
+        + "give only a brief wrap-up in the user's language: state that the task is unfinished, give the next plan, "
+        + "and ask whether to continue. Never claim the limit was reached without that runtime notification.";
 
     public async Task<AIAgent> CreateAsync(
         AiConversation conversation,
@@ -61,52 +70,61 @@ internal sealed class AiAgentFactory(
 
         AiResolvedProvider resolved = chatClientFactory.ResolveProvider(effectiveModelId);
         string? tenantId = currentUser.GetTenant();
-        string? instructions = AiOptions.OrDefault(settings.ResolveTenant(tenantId)?.Instructions, settings.Instructions);
+        string? configuredInstructions = AiOptions.OrDefault(settings.ResolveTenant(tenantId)?.Instructions, settings.Instructions);
+        string instructions = string.IsNullOrWhiteSpace(configuredInstructions)
+            ? WrapUpInstructions
+            : configuredInstructions + "\n\n" + WrapUpInstructions;
 
-        sessionContext.Fingerprint = Fingerprint(effectiveModelId, resolved.ChatModel, instructions, ToolsetSignature);
+        IReadOnlyList<AiExtensionDefinition> extensions = sandboxClient.IsConfigured
+            ? await extensionRuntime.GetEnabledAsync(cancellationToken).ConfigureAwait(false)
+            : [];
+        string routingInstructions = AiExtensionRuntime.RoutingInstructions(extensions);
+        if (routingInstructions.Length > 0)
+        {
+            instructions += "\n\n" + routingInstructions;
+        }
+
+        sessionContext.Fingerprint = Fingerprint(
+            effectiveModelId, resolved.ChatModel, instructions, ToolsetSignature(extensions));
         sessionContext.EndpointHash = resolved.EndpointHash;
         sessionContext.ModelId = resolved.ChatModel;
 
+        int maxIterations = await runtimeSettings.GetMaxIterationsAsync(cancellationToken).ConfigureAwait(false);
         IChatClient client = chatClientFactory.CreateChatClient(effectiveModelId);
-        AIAgent agent = client.AsHarnessAgent(BuildOptions(instructions, settings));
+#pragma warning disable CA2000 // Ownership transfers to the per-request agent.
+        IChatClient reasoningClient = new AiReasoningContentChatClient(client);
+        IChatClient summarizingClient = new IterationLimitSummaryChatClient(reasoningClient, maxIterations);
+#pragma warning restore CA2000
+        bool autoApprove = conversation.ApprovalMode == AiApprovalMode.AutoApprove;
+        AIAgent agent = summarizingClient.AsHarnessAgent(BuildOptions(instructions, maxIterations, extensions, autoApprove));
 
         return new AiUsageAccountingAgent(agent, dbContext, currentUser, sessionContext, writer);
     }
 
-    private HarnessAgentOptions BuildOptions(string? instructions, AiOptions settings) => new()
+    private HarnessAgentOptions BuildOptions(
+        string? instructions, int maxIterations, IReadOnlyList<AiExtensionDefinition> extensions, bool autoApprove)
     {
-        Name = AgentName,
-        HarnessInstructions = instructions,
-        ChatOptions = new ChatOptions { Tools = [.. Tools()] },
-        ChatHistoryProvider = historyProvider,
-        MaximumIterationsPerRequest = settings.MaxIterations,
-        ToolApprovalAgentOptions = BuildApprovalOptions(settings),
-        DisableTodoProvider = true,
-        DisableAgentModeProvider = true,
-        DisableFileMemory = true,
-        DisableAgentSkillsProvider = true,
-        // Outbound network is a red line: the host adds a web-search tool whenever the client supports it.
-        DisableWebSearch = true,
-        DisableOpenTelemetry = true,
-    };
-
-    /// <summary>
-    /// A second, independent iteration cap. <c>MaximumIterationsPerRequest</c> bounds the tool loop
-    /// inside one run, but every auto-approved re-invocation starts a NEW run, so that cap does not
-    /// bound it — without this one an approval-free tool chain can re-invoke without limit.
-    /// </summary>
-    // MAAI001: ToolApprovalAgentOptions is experimental; scoped to this method.
-#pragma warning disable MAAI001
-    internal static ToolApprovalAgentOptions BuildApprovalOptions(AiOptions settings)
-    {
-        ArgumentNullException.ThrowIfNull(settings);
-
-        return new ToolApprovalAgentOptions
+#pragma warning disable CA2000 // Ownership transfers to the per-request agent.
+        AgentSkillsProvider? skills = AiExtensionRuntime.CreateSkillsProvider(extensions, agentTools.RunSkillScriptAsync, autoApprove);
+#pragma warning restore CA2000
+        return new HarnessAgentOptions
         {
-            MaxAutoApprovalIterations = settings.MaxIterations,
+            Name = AgentName,
+            HarnessInstructions = instructions,
+            ChatOptions = new ChatOptions { Tools = [.. Tools(extensions, autoApprove)] },
+            ChatHistoryProvider = historyProvider,
+            MaximumIterationsPerRequest = maxIterations,
+            ToolApprovalAgentOptions = new ToolApprovalAgentOptions { MaxAutoApprovalIterations = maxIterations },
+            AIContextProviders = skills is null ? [] : [skills],
+            DisableTodoProvider = true,
+            DisableAgentModeProvider = true,
+            DisableFileMemory = true,
+            DisableAgentSkillsProvider = true,
+            // Outbound network is a red line: the host adds a web-search tool whenever the client supports it.
+            DisableWebSearch = true,
+            DisableOpenTelemetry = true,
         };
     }
-#pragma warning restore MAAI001
 
     private async Task<string> ResolveModelAsync(
         AiConversation conversation,
@@ -171,9 +189,16 @@ internal sealed class AiAgentFactory(
     /// fallback that reads bytes inside this process. The signature feeds the fingerprint, so turning
     /// the capability on or off invalidates stored sessions instead of resuming into a different toolset.
     /// </summary>
-    private string ToolsetSignature => sandboxClient.IsConfigured ? AgentTools.ToolsetSignature : "none";
+    private string ToolsetSignature(IReadOnlyList<AiExtensionDefinition> extensions) =>
+        sandboxClient.IsConfigured
+            ? $"{AgentTools.ToolsetSignature}|extensions:{AiExtensionRuntime.Fingerprint(extensions)}"
+            : "none";
 
-    private IReadOnlyList<AITool> Tools() => sandboxClient.IsConfigured ? agentTools.Create() : [];
+    private IReadOnlyList<AITool> Tools(
+        IReadOnlyList<AiExtensionDefinition> extensions, bool autoApprove) =>
+        sandboxClient.IsConfigured
+            ? agentTools.Create(AiExtensionRuntime.ToolIds(extensions), autoApprove)
+            : [];
 
     private static string Fingerprint(
         string modelId, string vendorModel, string? instructions, string toolsetSignature)

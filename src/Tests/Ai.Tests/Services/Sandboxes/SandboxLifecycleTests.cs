@@ -20,7 +20,7 @@ public sealed class SandboxLifecycleTests
         SandboxLifecycle lifecycle = new(Client(factory));
 
         AiSandboxHandle handle = await lifecycle.StartAsync(
-            "base", TimeSpan.FromMinutes(5), CancellationToken.None);
+            "base", TimeSpan.FromMinutes(5), "client-token", CancellationToken.None);
 
         handle.InstanceId.ShouldBe("sbx-probe-1");
         handle.Domain.ShouldBe("sandbox.test");

@@ -50,6 +50,16 @@ curl -fsSI http://localhost:8082/ | head -1   # dashboard SPA
 curl -fsS  http://localhost:9000/health       # RustFS S3 API
 ```
 
+## AI agents
+
+AI is disabled until credentials are supplied. Set `AI_DEEPSEEK_API_KEY` for OpenAI-compatible chat.
+For file and script tools, also set `AI_SANDBOX_API_KEY`, `AI_SANDBOX_DOMAIN`, and
+`AI_SANDBOX_TEMPLATE`; Tencent AGSX management operations additionally need
+`AI_SANDBOX_SECRET_ID` and `AI_SANDBOX_SECRET_KEY`. Keep
+`AI_SANDBOX_ALLOW_PUBLIC_NETWORK=false` unless the sandbox template is deliberately isolated
+behind a controlled egress path. The Office runtime image is built from `deploy/sandbox/Dockerfile`
+and must be published to the sandbox vendor registry before use.
+
 ## Reading e-mail
 
 By default (`COMPOSE_PROFILES=mail-catcher` and `FSH_SMTP_HOST=mailpit` in `.env`) the API sends every e-mail (confirmation, password reset, welcome) to the bundled `mailpit` service, so nothing leaves the host and no SMTP account is needed. Open **http://localhost:8025** on the Docker host to read them and follow the links. A user an operator registers must confirm the e-mail before signing in, and the confirmation link is in that inbox.

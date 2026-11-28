@@ -52,6 +52,10 @@ internal sealed class AiChatHistoryProvider(
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
 
+        // A limit that cuts through a tool group leaves orphaned calls/results, which providers
+        // reject. Drop only the incomplete leading group, preserving newer complete groups.
+        DropIncompleteLeadingToolGroup(recent);
+
         // The caller already carries these messages, so replaying them would send them twice. This
         // must be scoped to the request, not to "everything written this run": a run makes several
         // model calls, and a tool call produced by an earlier iteration is persisted by then but is
@@ -83,6 +87,10 @@ internal sealed class AiChatHistoryProvider(
             string kind = PayloadKind(row.Payload);
             if (inRequest.Contains($"{kind}:{row.ToolCallId}"))
             {
+                if (kind == "toolCall")
+                {
+                    RestoreRequestReasoning(context.RequestMessages, row.ToolCallId, Read(row.Payload, "reasoning")?.GetString());
+                }
                 continue;
             }
 
@@ -127,6 +135,52 @@ internal sealed class AiChatHistoryProvider(
         return history;
     }
 
+    private static void DropIncompleteLeadingToolGroup(List<AiMessage> recent)
+    {
+        while (recent.Count > 0 && recent[^1].ToolCallId is not null)
+        {
+            int count = recent.Count;
+            int segmentLength = 0;
+            string? previousKind = null;
+            HashSet<string> calls = [];
+            HashSet<string> results = [];
+
+            for (int i = 0; i < count; i++)
+            {
+                AiMessage row = recent[count - 1 - i];
+                if (row.ToolCallId is null)
+                {
+                    break;
+                }
+
+                string kind = PayloadKind(row.Payload);
+                if (i > 0 && kind == "toolCall" && previousKind != "toolCall")
+                {
+                    break;
+                }
+
+                segmentLength++;
+                if (kind == "toolCall")
+                {
+                    calls.Add(row.ToolCallId);
+                }
+                else if (kind == "toolResult")
+                {
+                    results.Add(row.ToolCallId);
+                }
+
+                previousKind = kind;
+            }
+
+            if (segmentLength > 0 && calls.Count > 0 && results.IsSubsetOf(calls))
+            {
+                return;
+            }
+
+            recent.RemoveRange(count - segmentLength, segmentLength);
+        }
+    }
+
     private static HashSet<string> RequestIdentities(IEnumerable<ChatMessage> messages)
     {
         HashSet<string> identities = [];
@@ -158,6 +212,29 @@ internal sealed class AiChatHistoryProvider(
         }
 
         return identities;
+    }
+
+    private static void RestoreRequestReasoning(
+        IEnumerable<ChatMessage> messages,
+        string callId,
+        string? reasoning)
+    {
+        if (string.IsNullOrEmpty(reasoning))
+        {
+            return;
+        }
+
+        foreach (ChatMessage message in messages)
+        {
+            if (message.Role != ChatRole.Assistant
+                || message.Contents.OfType<TextReasoningContent>().Any()
+                || !message.Contents.OfType<FunctionCallContent>().Any(call => call.CallId == callId))
+            {
+                continue;
+            }
+
+            message.Contents.Insert(0, new TextReasoningContent(reasoning));
+        }
     }
 
     private static void FlushCalls(List<ChatMessage> history, ref List<AIContent>? calls)

@@ -81,6 +81,11 @@ export const WebhooksPermissions = Object.freeze({
 // deliberately stay out of the admin mirror — they belong to the dashboard, like Chat/Tickets/Catalog/Files.
 export const AiPermissions = Object.freeze({
   Monitor: "Permissions.Ai.Monitor",
+  MonitorPlatform: "Permissions.Ai.MonitorPlatform",
+  MonitorSandboxes: "Permissions.Ai.MonitorSandboxes",
+  ManageSandboxTools: "Permissions.Ai.ManageSandboxTools",
+  ManageSettings: "Permissions.Ai.ManageSettings",
+  ManageExtensions: "Permissions.Ai.ManageExtensions",
   ManageTenant: "Permissions.Ai.ManageTenant",
 } as const);
 
@@ -204,9 +209,14 @@ export const PERMISSION_CATALOG: readonly PermissionGroup[] = [
   {
     key: "ai",
     category: "AI",
-    blurb: "Monitor AI provider account balances and platform-wide token spend. Reserved for the root-tenant operator.",
+    blurb: "Monitor AI provider balances, platform-wide token spend and sandbox operations; manage runtime settings, tenant model access and built-in extensions. Reserved for the root-tenant operator.",
     entries: [
-      { name: AiPermissions.Monitor, description: "Monitor AI providers & platform usage", root: true },
+      { name: AiPermissions.Monitor, description: "Monitor tenant AI sandbox status" },
+      { name: AiPermissions.MonitorPlatform, description: "Monitor AI providers & platform usage", root: true },
+      { name: AiPermissions.MonitorSandboxes, description: "Monitor sandbox operations & instances", root: true },
+      { name: AiPermissions.ManageSandboxTools, description: "Manage Tencent AGSX sandbox tools", root: true },
+      { name: AiPermissions.ManageSettings, description: "Manage AI runtime settings", root: true },
+      { name: AiPermissions.ManageExtensions, description: "View and manage built-in AI extensions", root: true },
       { name: AiPermissions.ManageTenant, description: "Manage tenant AI model access", root: true },
     ],
   },

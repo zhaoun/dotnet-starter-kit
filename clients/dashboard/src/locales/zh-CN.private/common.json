@@ -55,6 +55,8 @@
   "nav.audits": "审计日志",
   "nav.sessions": "会话",
   "nav.trash": "回收站",
+  "nav.sandboxMonitoring": "沙箱监控",
+  "nav.extensions": "扩展",
   "backToSignIn": "返回登录",
   "relative.justNow": "刚刚",
   "relative.secondsAgo": "{{n}} 秒前",

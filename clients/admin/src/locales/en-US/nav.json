@@ -11,5 +11,8 @@
   "audits": "Audits",
   "health": "Health",
   "aiMonitoring": "AI Monitoring",
+  "aiSettings": "AI Settings",
+  "extensions": "Extensions",
+  "sandboxTools": "Sandbox Tools",
   "settings": "Settings"
 }

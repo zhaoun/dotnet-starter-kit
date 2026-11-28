@@ -3,6 +3,7 @@
 Tenant-facing application. Read `frontend/shared.md` first; this file is only the divergences.
 
 - **Port** 5174 · dev proxy target `https://localhost:7030` (HTTPS, with `ws: true` for the SignalR hub) · localStorage prefix `fsh.dashboard.*` · login header `X-FSH-App: dashboard`.
+- **Private entry**: `npm run dev:private` uses `vite.private.config.ts` on port 5175 and serves `index.private.html`; route-mocked private tests run with `npm run test:e2e:private`. Register private-only navigation through `systemNavExtras` / `navExtras` in `src/edition.private.tsx`, never by importing the SaaS route table.
 - **Env** (`src/env.ts`): `{ apiBase, defaultTenant, demoMode }`.
 - Dev-proxy is HTTPS on purpose: routing the bearer token through an HTTP→HTTPS 307 redirect stripped the `Authorization` header.
 

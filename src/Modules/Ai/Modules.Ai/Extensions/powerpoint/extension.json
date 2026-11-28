@@ -1,0 +1,60 @@
+{
+  "id": "powerpoint",
+  "name": "PowerPoint",
+  "version": "1.0.0",
+  "description": "PowerPoint (.pptx) reading, editing, creation and validated artifact export.",
+  "enabledByDefault": true,
+  "capabilities": [
+    {
+      "id": "powerpoint-edit",
+      "kind": "powerpoint",
+      "triggers": {
+        "fileExtensions": [".pptx"],
+        "mimeTypes": ["application/vnd.openxmlformats-officedocument.presentationml.presentation"],
+        "intents": ["read powerpoint", "edit powerpoint", "create presentation", "add slide", "format slides"]
+      },
+      "inputs": [
+        {"name": "source", "type": "fileId|sandboxPath", "required": true},
+        {"name": "operations", "type": "json", "required": true}
+      ],
+      "outputs": [
+        {"type": "pptx", "destination": "project-files", "requiresApproval": true}
+      ],
+      "environment": {
+        "execution": "sandbox",
+        "runtime": "python3",
+        "packages": ["python-pptx", "Pillow", "lxml"],
+        "network": "not-required"
+      },
+      "permissions": ["Permissions.Files.Upload"],
+      "tools": ["read_file", "run_skill_script", "save_artifact"],
+      "skill": "skills/powerpoint-edit",
+      "scripts": ["skills/powerpoint-edit/scripts/edit_powerpoint.py"],
+      "steps": [
+        "import source into the leased sandbox",
+        "inspect slides and text",
+        "create a working copy",
+        "apply validated presentation operations",
+        "validate the output package",
+        "export through save_artifact after approval",
+        "re-read or inspect the saved artifact"
+      ],
+      "validation": [
+        "output is a valid ZIP/PPTX",
+        "ppt/presentation.xml exists",
+        "requested slides and text are present",
+        "output size is within the sandbox transfer limit"
+      ],
+      "recovery": {
+        "fallbackTool": "execute_script",
+        "maxAutomaticRetries": 1,
+        "preserveOriginal": true
+      },
+      "autonomy": {
+        "allowDeviation": true,
+        "allowedDeviations": ["alternative python-pptx code", "additional layout steps"],
+        "forbiddenDeviations": ["write_file for binary PowerPoint content", "export without approval", "access outside workspace"]
+      }
+    }
+  ]
+}

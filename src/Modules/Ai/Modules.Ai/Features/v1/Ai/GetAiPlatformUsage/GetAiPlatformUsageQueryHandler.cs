@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 namespace FSH.Modules.Ai.Features.v1.Ai.GetAiPlatformUsage;
 
 /// <summary>
-/// Platform-wide token spend for an operator holding <c>Ai.Monitor</c>. Unlike the tenant-facing
+/// Platform-wide token spend for an operator holding <c>Ai.MonitorPlatform</c>. Unlike the tenant-facing
 /// <c>GetAiUsage</c>, this drops the ambient tenant filter on purpose to aggregate every tenant's
 /// ledger. <c>AiTokenUsage</c> is not soft-deletable, so ignoring the filter removes only the tenant
 /// scope. The window is capped by the validator; rows are projected to scalars and grouped in memory

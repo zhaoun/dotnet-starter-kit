@@ -128,6 +128,7 @@ export const sections: NavSection[] = [
       // view-trash permission. Show the entry if the user can reach any tab; the
       // page hides the individual tabs they can't (see trash-permissions.ts).
       { to: "/system/trash", labelKey: "nav.trash", icon: Trash2, anyPerm: ALL_TRASH_PERMISSIONS },
+      ...(editionSurface().systemNavExtras ?? []),
     ],
   },
 ];

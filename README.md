@@ -1,14 +1,14 @@
 <div align="center">
 
-# ⚡ FullStackHero .NET 10 Starter Kit
+# ⚡ FullStackHero .NET 11 Starter Kit
 
-**A production-ready, modular .NET 10 monolith + two React 19 apps — the fastest way to ship a multi-tenant SaaS.**
+**A production-ready, modular .NET 11 monolith + two React 19 apps — the fastest way to ship a multi-tenant SaaS.**
 
 Identity, multitenancy, billing, auditing, webhooks, files, chat, real-time, caching, jobs, storage, OpenAPI and OpenTelemetry — already wired, fully tested, and **100% yours as source** (no black-box packages).
 
 [![fsh CLI](https://img.shields.io/nuget/v/FullStackHero.CLI?label=fsh%20cli&color=512BD4)](https://www.nuget.org/packages/FullStackHero.CLI)
 [![template](https://img.shields.io/nuget/v/FullStackHero.NET.StarterKit?label=dotnet%20new%20fsh&color=512BD4)](https://www.nuget.org/packages/FullStackHero.NET.StarterKit)
-[![.NET 10](https://img.shields.io/badge/.NET-10-512BD4)](https://dotnet.microsoft.com/download)
+[![.NET 11](https://img.shields.io/badge/.NET-11-512BD4)](https://dotnet.microsoft.com/download)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Docs](https://img.shields.io/badge/docs-fullstackhero.net-2563eb)](https://fullstackhero.net)
 [![Stars](https://img.shields.io/github/stars/fullstackhero/dotnet-starter-kit?style=social)](https://github.com/fullstackhero/dotnet-starter-kit)
@@ -39,7 +39,7 @@ dotnet run --project src/Host/MyApp.AppHost   # 🎉 whole stack up: API + 2 Rea
 ## ✨ What's inside
 
 ### Backend — modular monolith, vertical slices
-- **.NET 10 · C# latest · Minimal APIs · [Mediator](https://github.com/martinothamar/Mediator) (source-generated CQRS) · FluentValidation**
+- **.NET 11 · C# latest · Minimal APIs · [Mediator](https://github.com/martinothamar/Mediator) (source-generated CQRS) · FluentValidation**
 - **EF Core 10** on **PostgreSQL** (Npgsql), with domain events, the specification pattern, soft-delete + audit interceptors, and tenant-isolated `DbContext`s.
 - **JWT auth + ASP.NET Identity** — issuance/refresh, roles & fine-grained permissions, rate-limited auth, password policies, sessions, impersonation.
 - **Multitenancy** via [Finbuckle](https://www.finbuckle.com/) — tenant resolution, provisioning, per-tenant migrations & seeding, isolation enforced by default.
@@ -52,7 +52,7 @@ dotnet run --project src/Host/MyApp.AppHost   # 🎉 whole stack up: API + 2 Rea
 - Runtime config (`/config.json`, no rebuild per environment), hand-written typed API client, and **Playwright** E2E suites.
 
 ### Modules (bounded contexts)
-**Identity · Multitenancy · Billing · Catalog · Tickets · Chat · Files · Webhooks · Auditing · Notifications** — each a runtime project plus a `.Contracts` project (its only public surface), boundaries enforced by architecture tests.
+**Identity · Multitenancy · Billing · Catalog · Tickets · Chat · AI · Files · Webhooks · Auditing · Notifications** — each a runtime project plus a `.Contracts` project (its only public surface), boundaries enforced by architecture tests.
 
 ### Cloud-native & DevOps
 - **.NET Aspire** orchestrates the entire stack locally with one command (Postgres + pgAdmin, Valkey + RedisInsight, RustFS, migrator, demo-seeder, API, and both React apps).
@@ -60,7 +60,7 @@ dotnet run --project src/Host/MyApp.AppHost   # 🎉 whole stack up: API + 2 Rea
 - A one-shot **DbMigrator** (migrations are never run at API startup), and the **`fsh` CLI** + `dotnet new` template for distribution.
 
 ### Quality
-**1,600+ backend tests** (xUnit, Shouldly, NSubstitute, AutoFixture, **NetArchTest** boundaries, **Testcontainers** integration) and **200+ front-end E2E tests** (Playwright). Path-scoped CI for backend and frontend; warnings-as-errors.
+**2,642 backend test cases discovered across the SaaS and Private suites** (xUnit, Shouldly, NSubstitute, AutoFixture, **NetArchTest** boundaries, **Testcontainers** integration) and **652 front-end E2E cases** (Playwright), counted on 2026-11-25. Path-scoped CI for backend and frontend; warnings-as-errors.
 
 ---
 
@@ -70,7 +70,7 @@ dotnet run --project src/Host/MyApp.AppHost   # 🎉 whole stack up: API + 2 Rea
 
 ```bash
 dotnet tool install -g FullStackHero.CLI
-fsh doctor          # verify your environment (SDK, Docker, Aspire, ports)
+fsh doctor          # verify your environment (SDK, Git, Docker, template, ports)
 fsh new MyApp       # interactive wizard
 ```
 
@@ -79,7 +79,7 @@ The wizard asks what to include (Aspire AppHost, the React apps). Non-interactiv
 ```bash
 fsh new MyApp --non-interactive          # full stack, Postgres
 fsh new MyApp --no-frontend              # backend-only
-fsh new MyApp --no-aspire --no-frontend  # minimal API + migrator
+fsh new MyApp --no-aspire --no-frontend  # full backend API + migrator, no Aspire or frontend
 ```
 
 ### Option 2 — the `dotnet new` template
@@ -96,9 +96,19 @@ git clone https://github.com/fullstackhero/dotnet-starter-kit.git MyApp && cd My
 dotnet run --project src/Host/FSH.Starter.AppHost
 ```
 
-> **Prerequisites:** [.NET 10 SDK](https://dotnet.microsoft.com/download) · [Docker](https://www.docker.com/) (Postgres/Valkey/RustFS via Aspire) · [Node 20.19+ or 22.13+](https://nodejs.org/) (for the React apps).
+> **Prerequisites:** [.NET 11 SDK](https://dotnet.microsoft.com/download) · [Docker](https://www.docker.com/) (Postgres/Valkey/RustFS via Aspire) · [Node 20.19+ or 22.13+](https://nodejs.org/) (for the React apps).
 
 **`fsh` commands:** `new` · `doctor` · `info` · `update` · `--version`. Full reference → [fullstackhero.net/docs/cli](https://fullstackhero.net/docs/cli/).
+
+### AI configuration
+
+The app boots without AI credentials. To enable the agent, configure an OpenAI-compatible provider key
+(for example `Ai:Providers:deepseek:ApiKey`) through user-secrets or environment variables. File and
+script tools require a sandbox: set `Ai:Sandbox:ApiKey`, `Domain`, and `Template`; Tencent AGSX
+management operations also require `SecretId` and `SecretKey`. Public sandbox networking is disabled
+by default and must be explicitly enabled only for a controlled egress design.
+
+See the generated project's `README.md` for the full AI and private-edition checklist.
 
 ---
 
@@ -106,7 +116,7 @@ dotnet run --project src/Host/FSH.Starter.AppHost
 
 | Backend | | Frontend | |
 |---|---|---|---|
-| Runtime | .NET 10 / C# latest | Framework | React 19 + Vite 8 + TS 6 |
+| Runtime | .NET 11 / C# latest | Framework | React 19 + Vite 8 + TS 6 |
 | API | Minimal APIs + Mediator (CQRS) | Data | TanStack Query v5 |
 | Validation | FluentValidation | Routing | React Router 7 |
 | ORM / DB | EF Core 10 / PostgreSQL | UI | Radix + Tailwind v4 (shadcn) |
@@ -131,7 +141,7 @@ dotnet run --project src/Host/FSH.Starter.AppHost
 | `src/Host/FSH.Starter.DbMigrator` | One-shot migrate/seed runner (DB is **not** migrated at API startup) |
 | `src/Tools/CLI` | The `fsh` CLI (Spectre.Console) |
 | `clients/admin`, `clients/dashboard` | The two React apps |
-| `deploy/` | Docker Compose, Terraform (AWS), Dokploy |
+| `deploy/` | Docker Compose, Terraform (AWS) |
 | `src/Tests/` | Unit, Architecture (NetArchTest), Integration (Testcontainers) |
 
 Architecture deep-dive → [fullstackhero.net/docs/architecture](https://fullstackhero.net/docs/architecture/).
@@ -144,7 +154,7 @@ Architecture deep-dive → [fullstackhero.net/docs/architecture](https://fullsta
 
 ```bash
 cd deploy/docker
-cp .env.example .env   # fsh new pre-generates this with strong secrets
+cp -n .env.example .env   # keep CLI-generated secrets; on a cloned repo, fill the required values
 docker compose up -d --build
 ```
 

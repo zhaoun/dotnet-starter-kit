@@ -11,8 +11,31 @@ namespace FSH.Modules.Ai.Features.v1.Ai.UpdateAiConversation;
 
 public static class UpdateAiConversationEndpoint
 {
-    /// <summary>Both fields optional: one endpoint covers rename, archive and unarchive.</summary>
-    public sealed record UpdateAiConversationRequest(string? Title, AiConversationStatus? Status);
+    /// <summary>All fields optional: rename, archive, restore or change approval mode.</summary>
+    public sealed record UpdateAiConversationRequest(
+        string? Title,
+        AiConversationStatus? Status,
+        AiApprovalMode? ApprovalMode);
+
+    public sealed record SetAiConversationApprovalModeRequest(AiApprovalMode ApprovalMode);
+
+    internal static RouteHandlerBuilder MapSetAiConversationApprovalModeEndpoint(this IEndpointRouteBuilder endpoints)
+    {
+        return endpoints.MapPut("/conversations/{conversationId:guid}/approval-mode", async (
+            Guid conversationId,
+            SetAiConversationApprovalModeRequest body,
+            IMediator mediator,
+            CancellationToken ct) =>
+        {
+            var conversation = await mediator.Send(
+                new UpdateAiConversationCommand(conversationId, ApprovalMode: body.ApprovalMode), ct);
+            return TypedResults.Ok(conversation);
+        })
+        .WithName("SetAiConversationApprovalMode")
+        .WithSummary("Set tool approval mode for an AI conversation")
+        .RequirePermission(AiPermissions.Ai.Send, AiPermissions.Ai.Approve)
+        .Produces<AiConversationDto>(StatusCodes.Status200OK);
+    }
 
     internal static RouteHandlerBuilder MapUpdateAiConversationEndpoint(this IEndpointRouteBuilder endpoints)
     {
@@ -23,11 +46,11 @@ public static class UpdateAiConversationEndpoint
             CancellationToken ct) =>
         {
             var conversation = await mediator.Send(
-                new UpdateAiConversationCommand(conversationId, body.Title, body.Status), ct);
+                new UpdateAiConversationCommand(conversationId, body.Title, body.Status, body.ApprovalMode), ct);
             return TypedResults.Ok(conversation);
         })
         .WithName("UpdateAiConversation")
-        .WithSummary("Rename, archive or restore an AI conversation")
+        .WithSummary("Rename, archive, restore or change tool approval mode for an AI conversation")
         .RequirePermission(AiPermissions.Ai.Update)
         .Produces<AiConversationDto>(StatusCodes.Status200OK);
     }

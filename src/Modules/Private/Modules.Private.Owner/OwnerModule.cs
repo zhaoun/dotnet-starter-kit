@@ -2,8 +2,10 @@ using Asp.Versioning;
 using FSH.Framework.Shared.Constants;
 using FSH.Framework.Web.Modules;
 using FSH.Modules.Private.Owner.Contracts.Authorization;
+using FSH.Modules.Private.Owner.Features.v1.AiExtensions;
 using FSH.Modules.Private.Owner.Features.v1.GetBackupPlan;
 using FSH.Modules.Private.Owner.Features.v1.GetDeploymentInfo;
+using FSH.Modules.Private.Owner.Features.v1.GetSandboxMonitoring;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -14,8 +16,9 @@ namespace FSH.Modules.Private.Owner;
 
 /// <summary>
 /// The private/on-prem Owner console's read-only surface: what this installation is
-/// (<c>GET api/v1/system/deployment</c>) and how to back it up and bring it back
-/// (<c>GET api/v1/system/backup-plan</c>).
+/// (<c>GET api/v1/system/deployment</c>), how to back it up and bring it back
+/// (<c>GET api/v1/system/backup-plan</c>), and its local sandbox health and inventory
+/// (<c>GET api/v1/system/sandbox</c>).
 ///
 /// <para>
 /// Everything the console needs beyond that already exists elsewhere and is NOT re-exposed here:
@@ -58,5 +61,9 @@ public sealed class OwnerModule : IModule
 
         GetDeploymentInfoEndpoint.Map(group);
         GetBackupPlanEndpoint.Map(group);
+        GetSandboxMonitoringEndpoint.Map(group);
+        ListSandboxInstancesEndpoint.Map(group);
+        GetAiExtensionsEndpoint.Map(group);
+        GetAiExtensionsEndpoint.MapSetEnabled(group);
     }
 }

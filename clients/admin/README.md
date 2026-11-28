@@ -1,13 +1,13 @@
 # FullStackHero — Admin
 
-Operator console for the FullStackHero .NET Starter Kit. Built with React 19, Vite 7, TypeScript, TanStack Query, React Router and Tailwind 4 + shadcn/ui.
+Operator console for the FullStackHero .NET Starter Kit. Built with React 19, Vite 8, TypeScript 6, TanStack Query, React Router 7 and Tailwind 4 + shadcn/ui.
 
 This is a **standalone Vite app** — not part of a pnpm workspace — so it can be mounted into .NET Aspire as a plain `ExecutableResource` without monorepo friction.
 
 ## Prerequisites
 
 - Node.js 20+
-- The API running locally (`dotnet run --project src/Host/FSH.Starter.Api`, defaults to `http://localhost:5030`)
+- The API running locally (`dotnet run --project src/Host/FSH.Starter.Api`, defaults to `https://localhost:7030`)
 
 ## Install & run
 
@@ -15,7 +15,7 @@ Two options — pick whichever matches how you want to develop.
 
 ### Option A — run everything through Aspire (recommended)
 
-The AppHost launches Postgres, Redis, RustFS, the API, **and** this Vite app together, with `VITE_API_BASE_URL` wired via service discovery.
+The AppHost launches Postgres, Redis, RustFS, the API, **and** this Vite app together. The dev proxy targets the API through `VITE_API_BASE_URL`; the built app reads its runtime API URL from `/config.json`.
 
 ```bash
 npm install --prefix clients/admin   # one-time
@@ -34,7 +34,7 @@ npm install
 npm run dev          # http://localhost:5173
 ```
 
-The dev server proxies `/api`, `/openapi`, and `/scalar` to `VITE_API_BASE_URL` (default `http://localhost:5030`), so browser requests stay same-origin.
+The dev server proxies `/api`, `/openapi`, and `/scalar` to `VITE_API_BASE_URL` (default `https://localhost:7030`), so browser requests stay same-origin.
 
 ## Scripts
 
@@ -47,14 +47,13 @@ The dev server proxies `/api`, `/openapi`, and `/scalar` to `VITE_API_BASE_URL` 
 
 ## Configuration
 
-Environment variables are read via `import.meta.env` and surfaced through `src/env.ts`:
+`VITE_API_BASE_URL` configures the dev proxy only. Runtime settings are fetched from `/config.json` before React mounts:
 
 | Variable                  | Default                  | Purpose                                       |
 |---------------------------|--------------------------|-----------------------------------------------|
-| `VITE_API_BASE_URL`       | `http://localhost:5030`  | API origin used by the dev proxy              |
-| `VITE_DEFAULT_TENANT`     | `root`                   | Default tenant header for unauthenticated calls |
+| `VITE_API_BASE_URL`       | `https://localhost:7030` | API origin used by the dev proxy only         |
 
-Create `.env.local` to override locally.
+Create `.env.local` to override the dev proxy locally. Runtime `apiBase`, `defaultTenant`, and deployment language come from `/config.json`, not from `VITE_*` variables.
 
 ## Structure
 
@@ -92,9 +91,10 @@ src/
 ## Adding a new page
 
 1. Add the API function in `src/api/<feature>.ts`.
-2. Add the page component in `src/pages/<feature>/<name>.tsx`.
-3. Register it in `src/routes.tsx` as a child of the `AppShell` route.
-4. Add a nav entry in `src/components/layout/sidebar.tsx`.
+2. Add the page component in `src/pages/<feature>/<name>.tsx` and its en-US/zh-CN translation keys.
+3. Register a named lazy export in `src/routes.tsx` under `AppShell`, with `RouteGuard` when the endpoint has a permission.
+4. Add the nav entry and the same permission gate in `src/components/layout/nav-items.ts`.
+5. Add route-mocked Playwright coverage in `tests/<feature>/<name>.spec.ts`.
 
 ## Production build
 

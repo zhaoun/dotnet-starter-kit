@@ -1,0 +1,59 @@
+{
+  "id": "word",
+  "name": "Word",
+  "version": "1.0.0",
+  "description": "Word (.docx) reading, editing, creation and validated artifact export.",
+  "enabledByDefault": true,
+  "capabilities": [
+    {
+      "id": "word-edit",
+      "kind": "word",
+      "triggers": {
+        "fileExtensions": [".docx"],
+        "mimeTypes": ["application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
+        "intents": ["read word", "edit word", "create word", "format word document"]
+      },
+      "inputs": [
+        {"name": "source", "type": "fileId|sandboxPath", "required": true},
+        {"name": "operations", "type": "json", "required": true}
+      ],
+      "outputs": [
+        {"type": "docx", "destination": "project-files", "requiresApproval": true}
+      ],
+      "environment": {
+        "execution": "sandbox",
+        "runtime": "python3",
+        "packages": ["python-docx"],
+        "network": "not-required"
+      },
+      "permissions": ["Permissions.Files.Upload"],
+      "tools": ["read_file", "run_skill_script", "save_artifact"],
+      "skill": "skills/word-edit",
+      "scripts": ["skills/word-edit/scripts/edit_word.py"],
+      "steps": [
+        "import source into the leased sandbox",
+        "create a working copy",
+        "apply validated Word operations",
+        "validate the output package",
+        "export through save_artifact after approval",
+        "re-read or inspect the saved artifact"
+      ],
+      "validation": [
+        "output is a valid ZIP/DOCX",
+        "word/document.xml exists",
+        "expected paragraphs or fields are present",
+        "output size is within the sandbox transfer limit"
+      ],
+      "recovery": {
+        "fallbackTool": "execute_script",
+        "maxAutomaticRetries": 1,
+        "preserveOriginal": true
+      },
+      "autonomy": {
+        "allowDeviation": true,
+        "allowedDeviations": ["alternative python-docx code", "additional formatting steps"],
+        "forbiddenDeviations": ["write_file for binary Word content", "export without approval", "access outside workspace"]
+      }
+    }
+  ]
+}

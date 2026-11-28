@@ -10,6 +10,7 @@
 
 	<ItemGroup>
 		<InternalsVisibleTo Include="Ai.Tests" />
+		<InternalsVisibleTo Include="DynamicProxyGenAssembly2" />
 	</ItemGroup>
 
 	<ItemGroup>
@@ -24,6 +25,10 @@
 		<PackageReference Include="Microsoft.Agents.AI.Harness" />
 		<PackageReference Include="Microsoft.Agents.AI.Hosting" />
 		<PackageReference Include="Microsoft.Agents.AI.Hosting.AGUI.AspNetCore" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<Content Include="Extensions\**\*" CopyToOutputDirectory="PreserveNewest" Link="Extensions\%(RecursiveDir)%(Filename)%(Extension)" />
 	</ItemGroup>
 
 	<ItemGroup>

@@ -35,8 +35,10 @@ import {
   searchAiConversations,
   runAiAgent,
   updateAiConversation,
+  setAiConversationApprovalMode,
   type AiConversationDto,
   type AiConversationStatus,
+  type AiApprovalMode,
   type AiMessageRole,
   type UpdateAiConversationInput,
 } from "@/api/ai";
@@ -524,6 +526,7 @@ type ChatRow =
       interrupt: AguiInterrupt;
       toolName: string;
       args: Record<string, unknown>;
+      decision?: { approved: boolean };
     };
 
 /** Tool arguments arrive as a JSON string; a malformed one must not break the transcript. */
@@ -592,7 +595,11 @@ function ApprovalCard({
           {JSON.stringify(row.args, null, 2)}
         </pre>
         {/* write_file creates a durable artifact, so the card shows what would be written. */}
-        {canApprove ? (
+        {row.decision ? (
+          <p className="font-medium">
+            {row.decision.approved ? t("approval.approved") : t("approval.denied")}
+          </p>
+        ) : canApprove ? (
           <div className="flex gap-2">
             <Button size="sm" disabled={busy} onClick={() => onResolve(row, true)}>
               {t("approval.approve")}
@@ -606,32 +613,34 @@ function ApprovalCard({
         )}
 
         {/* Denying is irreversible for this run: the tool is told never to retry. Confirm first. */}
-        <Dialog open={confirmingDeny} onOpenChange={setConfirmingDeny}>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>{t("approval.denyTitle")}</DialogTitle>
-              <DialogDescription>{t("approval.denyDescription", { tool: row.toolName })}</DialogDescription>
-            </DialogHeader>
-            <DialogFooter>
-              <DialogClose asChild>
-                <Button type="button" variant="outline" disabled={busy}>
-                  {t("approval.denyCancel")}
+        {!row.decision && (
+          <Dialog open={confirmingDeny} onOpenChange={setConfirmingDeny}>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>{t("approval.denyTitle")}</DialogTitle>
+                <DialogDescription>{t("approval.denyDescription", { tool: row.toolName })}</DialogDescription>
+              </DialogHeader>
+              <DialogFooter>
+                <DialogClose asChild>
+                  <Button type="button" variant="outline" disabled={busy}>
+                    {t("approval.denyCancel")}
+                  </Button>
+                </DialogClose>
+                <Button
+                  type="button"
+                  variant="destructive"
+                  disabled={busy}
+                  onClick={() => {
+                    setConfirmingDeny(false);
+                    onResolve(row, false);
+                  }}
+                >
+                  {t("approval.denyConfirm")}
                 </Button>
-              </DialogClose>
-              <Button
-                type="button"
-                variant="destructive"
-                disabled={busy}
-                onClick={() => {
-                  setConfirmingDeny(false);
-                  onResolve(row, false);
-                }}
-              >
-                {t("approval.denyConfirm")}
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+        )}
       </CardContent>
     </Card>
   );
@@ -647,6 +656,16 @@ function ConversationPane({ conversationId }: { conversationId: string }) {
   const conversationQuery = useQuery({
     queryKey: ["ai-conversation", conversationId],
     queryFn: () => getAiConversation(conversationId),
+  });
+
+  const approvalModeMutation = useMutation({
+    mutationFn: (approvalMode: AiApprovalMode) =>
+      setAiConversationApprovalMode(conversationId, approvalMode),
+    onSuccess: (updated) => {
+      queryClient.setQueryData(["ai-conversation", conversationId], updated);
+      toast.success(t("chat.approvalMode.updated"));
+    },
+    onError: (error) => toast.error(describe(error)),
   });
 
   // The picker lists only what this user may use (server-filtered). The selection starts at the
@@ -735,7 +754,16 @@ function ConversationPane({ conversationId }: { conversationId: string }) {
   const rows = useMemo<ChatRow[]>(() => {
     const liveInterruptIds = new Set(runState.interrupts.map((i) => i.id));
     const liveToolIds = new Set(runState.tools.map((t) => t.id));
+    const approvalDecisions = new Map<string, { approved: boolean }>();
     const loaded: ChatRow[] = [];
+
+    for (const m of messagesQuery.data?.items ?? []) {
+      if (m.role !== "Tool" || !m.toolCallId || !m.payload) continue;
+      const payload = parseArgs(m.payload);
+      if (payload.kind === "approvalResponse" && typeof payload.approved === "boolean") {
+        approvalDecisions.set(m.toolCallId, { approved: payload.approved });
+      }
+    }
 
     for (const m of messagesQuery.data?.items ?? []) {
       if (m.role === "ApprovalRequest" && m.payload) {
@@ -754,6 +782,7 @@ function ConversationPane({ conversationId }: { conversationId: string }) {
           },
           toolName: m.toolName ?? "tool",
           args: parseArgs(typeof payload.arguments === "string" ? payload.arguments : JSON.stringify(payload.arguments ?? {})),
+          decision: m.toolCallId ? approvalDecisions.get(m.toolCallId) : undefined,
         });
       } else if (m.role === "Tool" && m.toolName) {
         // The live card for this call is still on screen (it survives settling while an approval is
@@ -878,6 +907,27 @@ function ConversationPane({ conversationId }: { conversationId: string }) {
             disabled={sendMutation.isPending}
           />
         )}
+        <Combobox
+          label={t("chat.approvalMode.label")}
+          value={conversation.approvalMode}
+          onChange={(value) => approvalModeMutation.mutate(value as AiApprovalMode)}
+          options={[
+            {
+              value: "AskEveryTime",
+              label: t("chat.approvalMode.ask"),
+              hint: t("chat.approvalMode.askHint"),
+            },
+            {
+              value: "AutoApprove",
+              label: t("chat.approvalMode.auto"),
+              hint: t("chat.approvalMode.autoHint"),
+            },
+          ]}
+          placeholder={t("chat.approvalMode.placeholder")}
+          variant="filter"
+          align="end"
+          disabled={!canSend || sendMutation.isPending || approvalModeMutation.isPending}
+        />
         <EntityStatusBadge tone={conversation.status === "Active" ? "success" : "default"}>
           {t(STATUS_KEY[conversation.status])}
         </EntityStatusBadge>
@@ -972,9 +1022,9 @@ function ConversationPane({ conversationId }: { conversationId: string }) {
           <ErrorBand message={describe(messagesQuery.error)} />
         </div>
       )}
-      {runState.error && (
+      {(runState.error || runState.errorCode) && (
         <div className="px-4 pb-3">
-          <ErrorBand message={runState.error} />
+          <ErrorBand message={runState.errorCode ? t("chat.empty_response") : (runState.error ?? "")} />
         </div>
       )}
 

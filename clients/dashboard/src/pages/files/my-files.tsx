@@ -181,6 +181,11 @@ export function MyFilesPage() {
     void queryClient.invalidateQueries({ queryKey: SHARED_FILES_KEY });
   };
 
+  const onCurrentChanged = () => {
+    void queryClient.invalidateQueries({ queryKey: MY_FILES_KEY });
+    void queryClient.invalidateQueries({ queryKey: SHARED_FILES_KEY });
+  };
+
   const clearFilters = () => {
     setSearchQuery("");
     setKindFilter("all");
@@ -329,6 +334,12 @@ export function MyFilesPage() {
         initial={selectedFile}
         onClose={() => setSelectedFileId(null)}
         onDeleted={onDeletedOrVisibilityChanged}
+        onCurrentChanged={onCurrentChanged}
+        revisionUpload={{
+          categoryFor,
+          allowedExtensions: ALL_EXTENSIONS,
+          maxBytes: CLIENT_MAX_BYTES,
+        }}
       />
     </div>
   );
@@ -608,6 +619,16 @@ function VisibilityChip({ visibility }: { visibility: VisibilityValue }) {
   );
 }
 
+function CurrentVersionBadge({ file }: { file: FileAssetDto }) {
+  const { t } = useTranslation("files");
+  if (!file.currentVersionNumber) return null;
+  return (
+    <span className="rounded-full bg-[var(--color-muted)] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--color-muted-foreground)]">
+      {t("revisions.versionShort", { version: file.currentVersionNumber })}
+    </span>
+  );
+}
+
 function MobileCard({
   file,
   showUploader,
@@ -641,6 +662,7 @@ function MobileCard({
               {file.originalFileName}
             </p>
             {showVisibility && <VisibilityChip visibility={file.visibility} />}
+            <CurrentVersionBadge file={file} />
           </div>
           <p className="mt-0.5 font-mono text-[11px] text-[var(--color-muted-foreground)]">
             {formatBytes(file.sizeBytes)} · {formatDate(file.createdAtUtc)}
@@ -687,6 +709,7 @@ function DesktopRow({
         >
           {file.originalFileName}
         </span>
+        <CurrentVersionBadge file={file} />
       </div>
       {showVisibility && (
         <span className="flex items-center">

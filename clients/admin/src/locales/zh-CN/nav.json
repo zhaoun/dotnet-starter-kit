@@ -11,5 +11,8 @@
   "audits": "审计",
   "health": "健康",
   "aiMonitoring": "AI 监控",
+  "aiSettings": "AI 设置",
+  "extensions": "扩展",
+  "sandboxTools": "沙箱工具",
   "settings": "设置"
 }

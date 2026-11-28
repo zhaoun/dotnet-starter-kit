@@ -26,6 +26,7 @@ public sealed class AiDbContext : BaseDbContext
     public DbSet<AiUserModelAccess> AiUserModelAccess => Set<AiUserModelAccess>();
     public DbSet<AiSandboxLease> AiSandboxLeases => Set<AiSandboxLease>();
     public DbSet<AiSandboxInvocation> AiSandboxInvocations => Set<AiSandboxInvocation>();
+    public DbSet<AiExtensionState> AiExtensionStates => Set<AiExtensionState>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

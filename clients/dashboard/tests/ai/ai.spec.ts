@@ -10,6 +10,7 @@ import { installShellMocks, paged, SHELL_PERMISSIONS } from "../helpers/shell-mo
 
 const AI_VIEW = "Permissions.Ai.View";
 const AI_CREATE = "Permissions.Ai.Create";
+const AI_UPDATE = "Permissions.Ai.Update";
 const AI_SEND = "Permissions.Ai.Send";
 const AI_APPROVE = "Permissions.Ai.Approve";
 const AI_MONITOR = "Permissions.Ai.Monitor";
@@ -23,6 +24,7 @@ const CONVERSATION = {
   updatedAtUtc: null,
   messageCount: 0,
   modelId: null,
+  approvalMode: "AskEveryTime",
   fileToolsEnabled: true,
   sandboxStatus: "Ready",
 };
@@ -34,6 +36,39 @@ const MODELS = [
   { id: "model-b", displayName: "Model B", capabilities: ["streaming"], isDefault: false },
 ];
 
+const APPROVAL_REQUEST = {
+  id: "m-approval",
+  conversationId: "c-1",
+  role: "ApprovalRequest",
+  content: "Approval required for tool call: write_file",
+  inputTokens: 0,
+  outputTokens: 0,
+  createdAtUtc: new Date().toISOString(),
+  toolName: "write_file",
+  toolCallId: "call-1",
+  payload: JSON.stringify({
+    kind: "approvalRequest",
+    interruptId: "ficc_call-1",
+    toolCallId: "call-1",
+    arguments: { path: "a.txt" },
+  }),
+};
+
+function approvalResponse(approved: boolean) {
+  return {
+    id: "m-decision",
+    conversationId: "c-1",
+    role: "Tool",
+    content: `Approval ${approved ? "granted" : "denied"}: write_file`,
+    inputTokens: 0,
+    outputTokens: 0,
+    createdAtUtc: new Date().toISOString(),
+    toolName: "write_file",
+    toolCallId: "call-1",
+    payload: JSON.stringify({ kind: "approvalResponse", approved, reason: null }),
+  };
+}
+
 test.describe("ai assistant (/ai)", () => {
   test.beforeEach(async ({ page }) => {
     await seedAuthedSession(page, TEST_USER);
@@ -44,6 +79,7 @@ test.describe("ai assistant (/ai)", () => {
       ...SHELL_PERMISSIONS,
       AI_VIEW,
       AI_CREATE,
+      AI_UPDATE,
       AI_SEND,
       AI_APPROVE,
       AI_MONITOR,
@@ -53,6 +89,18 @@ test.describe("ai assistant (/ai)", () => {
     await mockJsonResponse(page, "**/api/v1/ai/conversations/c-1", CONVERSATION);
     await mockJsonResponse(page, "**/api/v1/ai/conversations/c-1/messages**", paged([]));
     await mockJsonResponse(page, "**/api/v1/ai/models", MODELS);
+    await mockJsonResponse(page, "**/api/v1/ai/sandbox", {
+      configured: true,
+      backend: "agsx",
+      domain: "ap-guangzhou.tencentags.com",
+      apiUrl: "https://api.ap-guangzhou.tencentags.com",
+      template: "code-test",
+      capabilities: {
+        items: [],
+        maxConcurrentInstances: 50,
+        maxTimeoutSeconds: 300,
+      },
+    });
   });
 
   test("renders the mocked conversation list and opens the selected conversation", async ({ page }) => {
@@ -96,7 +144,7 @@ test.describe("ai assistant (/ai)", () => {
     await page.getByRole("button", { name: "New conversation" }).click();
 
     const request = await created;
-    expect(request.postDataJSON()).toEqual({ title: null });
+    expect(request.postDataJSON()).toEqual({ title: null, approvalMode: "AskEveryTime" });
     expect(request.headers()["accept-language"]).toBeTruthy();
 
     // The id from the response becomes the open conversation; its empty title falls back.
@@ -120,7 +168,7 @@ test.describe("ai assistant (/ai)", () => {
       await route.fulfill({
         status: 200,
         headers: { "Content-Type": "text/event-stream" },
-        body: 'data: {"type":"RUN_FINISHED","threadId":"c-1","runId":"r1","outcome":{"type":"success"}}\n\n',
+        body: 'data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"m1","delta":"done"}\n\ndata: {"type":"RUN_FINISHED","threadId":"c-1","runId":"r1","outcome":{"type":"success"}}\n\n',
       });
     });
 
@@ -148,7 +196,79 @@ test.describe("ai assistant (/ai)", () => {
     expect(request.headers()["accept"]).toBe("text/event-stream");
   });
 
+  test("approval mode picker persists the conversation setting", async ({ page }) => {
+    await mockJsonResponse(page, "**/api/v1/identity/permissions", [
+      ...SHELL_PERMISSIONS,
+      AI_VIEW,
+      AI_CREATE,
+      AI_SEND,
+      AI_APPROVE,
+      AI_MONITOR,
+    ]);
+    const updated = { ...CONVERSATION, approvalMode: "AutoApprove" };
+    await mockJsonResponse(page, "**/api/v1/ai/conversations/c-1/approval-mode", updated, { method: "PUT" });
+    const changed = page.waitForRequest(
+      (r) => r.method() === "PUT" && new URL(r.url()).pathname === "/api/v1/ai/conversations/c-1/approval-mode",
+    );
+
+    await page.goto("/ai");
+    await page.getByRole("button", { name: "Open Quarter-end reporting" }).click();
+
+    const picker = page.getByRole("button", { name: /Approvals/i });
+    await expect(picker).toContainText(/Ask every time/i);
+    await picker.click();
+    await page.getByRole("menuitemradio", { name: /Auto approve/i }).click();
+
+    expect((await changed).postDataJSON()).toEqual({ approvalMode: "AutoApprove" });
+    await expect(page.getByText("Approval mode updated.")).toBeVisible();
+    await expect(picker).toContainText(/Auto approve/i);
+  });
+
+  test("an empty successful finish keeps a visible error after settling", async ({ page }) => {
+    await page.route("**/api/v1/ai/agent", async (route) => {
+      if (route.request().method() !== "POST") {
+        await route.fallback();
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        headers: { "Content-Type": "text/event-stream" },
+        body: 'data: {"type":"RUN_FINISHED","threadId":"c-1","runId":"r1","outcome":{"type":"success"}}\n\n',
+      });
+    });
+
+    await page.goto("/ai");
+    await page.getByRole("button", { name: "Open Quarter-end reporting" }).click();
+    const settledReads = Promise.all([
+      page.waitForRequest(
+        (r) => r.method() === "GET" && new URL(r.url()).pathname === "/api/v1/ai/conversations/c-1",
+      ),
+      page.waitForRequest(
+        (r) => r.method() === "GET" && new URL(r.url()).pathname === "/api/v1/ai/conversations/c-1/messages",
+      ),
+    ]);
+    await page.getByRole("textbox", { name: "Message" }).fill("hi");
+    await page.getByRole("button", { name: "Send" }).click();
+
+    await settledReads;
+    await expect(
+      page.getByText("The assistant ended without a final response. Please try again or continue in a new message."),
+    ).toBeVisible();
+  });
+
   test("an interrupt outcome renders an approval card and approving sends a resume entry", async ({ page }) => {
+    const messages = [APPROVAL_REQUEST];
+    await page.route("**/api/v1/ai/conversations/c-1/messages**", async (route) => {
+      if (route.request().method() !== "GET") {
+        await route.fallback();
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(paged(messages)),
+      });
+    });
     await page.route("**/api/v1/ai/agent", async (route) => {
       if (route.request().method() !== "POST") {
         await route.fallback();
@@ -157,12 +277,13 @@ test.describe("ai assistant (/ai)", () => {
       const body = route.request().postDataJSON() as { resume?: unknown[] };
       // First run suspends on an approval; the continuation finishes.
       const stream = body.resume
-        ? 'data: {"type":"RUN_FINISHED","threadId":"c-1","runId":"r2","outcome":{"type":"success"}}\n\n'
+        ? 'data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"m2","delta":"done"}\n\ndata: {"type":"RUN_FINISHED","threadId":"c-1","runId":"r2","outcome":{"type":"success"}}\n\n'
         : [
             'data: {"type":"TOOL_CALL_START","toolCallId":"call-1","toolCallName":"write_file"}',
             'data: {"type":"TOOL_CALL_ARGS","toolCallId":"call-1","delta":"{\\"path\\":\\"a.txt\\"}"}',
             'data: {"type":"RUN_FINISHED","threadId":"c-1","runId":"r1","outcome":{"type":"interrupt","interrupts":[{"id":"ficc_call-1","reason":"tool_call","message":"Approval required for tool call: write_file","toolCallId":"call-1"}]}}',
           ].join("\n\n") + "\n\n";
+      if (body.resume) messages.push(approvalResponse(true));
       await route.fulfill({
         status: 200,
         headers: { "Content-Type": "text/event-stream" },
@@ -203,6 +324,10 @@ test.describe("ai assistant (/ai)", () => {
     // Regression: settling into an approval used to clear the tool calls, which silently emptied
     // the arguments the resume payload sends back.
     expect(body.resume[0].payload.toolCall.arguments).toEqual({ path: "a.txt" });
+
+    await expect(page.getByText("Approved", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Approve", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Deny", exact: true })).toHaveCount(0);
   });
 
   test("without the Approve permission the card explains instead of offering buttons", async ({ page }) => {
@@ -210,6 +335,7 @@ test.describe("ai assistant (/ai)", () => {
       ...SHELL_PERMISSIONS,
       AI_VIEW,
       AI_CREATE,
+      AI_UPDATE,
       AI_SEND,
     ]);
     await page.route("**/api/v1/ai/agent", async (route) => {
@@ -293,6 +419,18 @@ test.describe("ai assistant (/ai)", () => {
   });
 
   test("tool progress renders and denying asks for confirmation before sending a cancelled resume", async ({ page }) => {
+    const messages = [APPROVAL_REQUEST];
+    await page.route("**/api/v1/ai/conversations/c-1/messages**", async (route) => {
+      if (route.request().method() !== "GET") {
+        await route.fallback();
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(paged(messages)),
+      });
+    });
     await page.route("**/api/v1/ai/agent", async (route) => {
       if (route.request().method() !== "POST") {
         await route.fallback();
@@ -300,13 +438,14 @@ test.describe("ai assistant (/ai)", () => {
       }
       const body = route.request().postDataJSON() as { resume?: { status: string }[] };
       const stream = body.resume
-        ? 'data: {"type":"RUN_FINISHED","threadId":"c-1","runId":"r2","outcome":{"type":"success"}}\n\n'
+        ? 'data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"m2","delta":"done"}\n\ndata: {"type":"RUN_FINISHED","threadId":"c-1","runId":"r2","outcome":{"type":"success"}}\n\n'
         : [
             'data: {"type":"TOOL_CALL_START","toolCallId":"call-1","toolCallName":"write_file"}',
             'data: {"type":"TOOL_CALL_ARGS","toolCallId":"call-1","delta":"{\\"path\\":\\"a.txt\\"}"}',
             'data: {"type":"TOOL_CALL_END","toolCallId":"call-1"}',
             'data: {"type":"RUN_FINISHED","threadId":"c-1","runId":"r1","outcome":{"type":"interrupt","interrupts":[{"id":"ficc_call-1","reason":"tool_call","message":"Approval required for tool call: write_file","toolCallId":"call-1"}]}}',
           ].join("\n\n") + "\n\n";
+      if (body.resume) messages.push(approvalResponse(false));
       await route.fulfill({
         status: 200,
         headers: { "Content-Type": "text/event-stream" },
@@ -339,6 +478,10 @@ test.describe("ai assistant (/ai)", () => {
     const body = request.postDataJSON() as { resume: { status: string; payload: { approved: boolean } }[] };
     expect(body.resume[0].status).toBe("cancelled");
     expect(body.resume[0].payload.approved).toBe(false);
+
+    await expect(page.getByText("Denied", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Approve", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Deny", exact: true })).toHaveCount(0);
   });
 
   test("hides the model picker when no models are granted", async ({ page }) => {
@@ -462,6 +605,7 @@ test.describe("ai assistant (/ai)", () => {
       ...SHELL_PERMISSIONS,
       AI_VIEW,
       AI_CREATE,
+      AI_UPDATE,
       AI_SEND,
       AI_APPROVE,
     ]);

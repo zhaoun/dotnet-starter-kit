@@ -7,6 +7,7 @@ using FSH.Modules.Ai.Jobs;
 using FSH.Modules.Ai.Services;
 using FSH.Modules.Ai.Services.Sandboxes;
 using FSH.Modules.Ai.Services.Sandboxes.Lifecycle;
+using FSH.Modules.Ai.Services.Sandboxes.Monitoring;
 using Finbuckle.MultiTenant.Abstractions;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
@@ -56,6 +57,48 @@ public sealed class SandboxReaperJobTests
 
         lifecycle.Released.ShouldContain("sbx-1");
         lifecycle.Suspended.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_Stale_Pending_Lease_Should_Be_Released_Without_Calling_The_Vendor()
+    {
+        // Arrange
+        FakeLifecycle lifecycle = new();
+        AiOptions options = Settings(pause: true);
+        await using (AiDbContext db = _harness.CreateContext())
+        {
+            AiSandboxLease pending = AiSandboxLease.CreatePending(
+                Guid.CreateVersion7(), AiSandboxOptions.AgsxBackend, DateTime.UtcNow.AddHours(-2));
+            db.AiSandboxLeases.Add(pending);
+            await db.SaveChangesAsync(CancellationToken.None);
+        }
+
+        // Act
+        await RunJobAsync(lifecycle, options);
+
+        // Assert
+        (await LoadAsync()).Single().Status.ShouldBe(AiLeaseStatus.Released);
+        lifecycle.ReleaseAttempts.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task A_Releasing_Lease_Should_Be_Retried_After_A_Vendor_Stop_Failure()
+    {
+        // Arrange
+        FakeLifecycle lifecycle = new() { ReleaseException = new HttpRequestException("stop failed") };
+        AiOptions options = Settings(pause: false);
+        Guid leaseId = await SeedAsync(lifecycle, options, DateTime.UtcNow.AddMinutes(-20), DateTime.UtcNow.AddMinutes(20));
+
+        // Act
+        await RunJobAsync(lifecycle, options);
+        AiSandboxLease releasing = (await LoadAsync()).Single(l => l.Id == leaseId);
+        await RunJobAsync(lifecycle, options);
+
+        // Assert
+        releasing.Status.ShouldBe(AiLeaseStatus.Releasing);
+        releasing.SandboxId.ShouldBe("sbx-1");
+        (await LoadAsync()).Single(l => l.Id == leaseId).Status.ShouldBe(AiLeaseStatus.Released);
+        lifecycle.ReleaseAttempts.ShouldBe(2);
     }
 
     [Fact]
@@ -169,6 +212,7 @@ public sealed class SandboxReaperJobTests
         await using ServiceProvider provider = services.BuildServiceProvider();
         var job = new SandboxReaperJob(
             provider.GetRequiredService<IServiceScopeFactory>(),
+            Substitute.For<IAiSandboxJobHeartbeatRecorder>(),
             Substitute.For<ILogger<SandboxReaperJob>>());
 
         await job.RunAsync(CancellationToken.None);
@@ -202,8 +246,12 @@ public sealed class SandboxReaperJobTests
 
         public List<string> Suspended { get; } = [];
 
+        public int ReleaseAttempts { get; private set; }
+
+        public Exception? ReleaseException { get; set; }
+
         public Task<AiSandboxHandle> StartAsync(
-            string templateName, TimeSpan lifetime, CancellationToken cancellationToken = default) =>
+            string templateName, TimeSpan lifetime, string clientToken, CancellationToken cancellationToken = default) =>
             Task.FromResult(new AiSandboxHandle("sbx-1", "sandbox.test", DateTimeOffset.UtcNow.Add(lifetime), "sit-1", "0.2.10"));
 
         public Task RenewAsync(string instanceId, TimeSpan lifetime, CancellationToken cancellationToken = default) =>
@@ -211,6 +259,13 @@ public sealed class SandboxReaperJobTests
 
         public Task ReleaseAsync(string instanceId, CancellationToken cancellationToken = default)
         {
+            ReleaseAttempts++;
+            if (ReleaseException is { } releaseException)
+            {
+                ReleaseException = null;
+                throw releaseException;
+            }
+
             Released.Add(instanceId);
             return Task.CompletedTask;
         }

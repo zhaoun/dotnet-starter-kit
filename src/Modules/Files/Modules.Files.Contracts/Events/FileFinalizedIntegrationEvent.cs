@@ -18,4 +18,6 @@ public sealed record FileFinalizedIntegrationEvent(
     Guid? OwnerId,
     string ContentType,
     long SizeBytes,
-    int FinalStatus) : IIntegrationEvent;
+    int FinalStatus,
+    Guid FileRevisionId = default,
+    int VersionNumber = 0) : IIntegrationEvent;

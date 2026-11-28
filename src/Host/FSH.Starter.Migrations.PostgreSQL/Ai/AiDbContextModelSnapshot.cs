@@ -18,7 +18,7 @@ namespace FSH.Starter.Migrations.PostgreSQL.Ai
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("ai")
-                .HasAnnotation("ProductVersion", "10.0.14")
+                .HasAnnotation("ProductVersion", "10.0.15")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -32,6 +32,11 @@ namespace FSH.Starter.Migrations.PostgreSQL.Ai
                     b.Property<string>("AgentFingerprint")
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)");
+
+                    b.Property<string>("ApprovalMode")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
 
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
@@ -96,6 +101,32 @@ namespace FSH.Starter.Migrations.PostgreSQL.Ai
                     b.ToTable("AiConversations", "ai");
 
                     b.HasAnnotation("Finbuckle:MultiTenant", true);
+                });
+
+            modelBuilder.Entity("FSH.Modules.Ai.Domain.AiExtensionState", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("ExtensionId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .IsConcurrencyToken()
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExtensionId")
+                        .IsUnique();
+
+                    b.ToTable("AiExtensionStates", "ai");
                 });
 
             modelBuilder.Entity("FSH.Modules.Ai.Domain.AiMessage", b =>

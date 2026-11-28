@@ -31,6 +31,8 @@ public sealed class AiConversation : AggregateRoot<Guid>, ISoftDeletable
 
     public AiConversationStatus Status { get; private set; }
 
+    public AiApprovalMode ApprovalMode { get; private set; } = AiApprovalMode.AskEveryTime;
+
     public Guid CreatedByUserId { get; private set; }
 
     /// <summary>
@@ -80,7 +82,8 @@ public sealed class AiConversation : AggregateRoot<Guid>, ISoftDeletable
 
     private AiConversation() { }
 
-    public static AiConversation Create(string? title, Guid createdByUserId, string? modelId = null)
+    public static AiConversation Create(
+        string? title, Guid createdByUserId, string? modelId = null, AiApprovalMode approvalMode = AiApprovalMode.AskEveryTime)
     {
         if (createdByUserId == Guid.Empty)
         {
@@ -92,6 +95,7 @@ public sealed class AiConversation : AggregateRoot<Guid>, ISoftDeletable
             Id = Guid.CreateVersion7(),
             Title = string.IsNullOrWhiteSpace(title) ? DefaultTitle : title.Trim(),
             Status = AiConversationStatus.Active,
+            ApprovalMode = approvalMode,
             CreatedByUserId = createdByUserId,
             ModelId = string.IsNullOrWhiteSpace(modelId) ? null : modelId.Trim(),
             CreatedAtUtc = DateTime.UtcNow,
@@ -178,6 +182,12 @@ public sealed class AiConversation : AggregateRoot<Guid>, ISoftDeletable
         ArgumentException.ThrowIfNullOrWhiteSpace(modelId);
 
         ModelId = modelId.Trim();
+        UpdatedAtUtc = DateTime.UtcNow;
+    }
+
+    public void SetApprovalMode(AiApprovalMode approvalMode)
+    {
+        ApprovalMode = approvalMode;
         UpdatedAtUtc = DateTime.UtcNow;
     }
 

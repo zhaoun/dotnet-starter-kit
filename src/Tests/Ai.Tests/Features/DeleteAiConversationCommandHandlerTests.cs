@@ -16,10 +16,16 @@ public sealed class DeleteAiConversationCommandHandlerTests
 {
     private readonly AiTestHarness _harness = new();
     private readonly ICurrentUser _currentUser = Substitute.For<ICurrentUser>();
+    private readonly Guid _userId = Guid.CreateVersion7();
 
-    private static async Task<Guid> SeedConversationAsync(AiDbContext db)
+    public DeleteAiConversationCommandHandlerTests()
     {
-        var conversation = AiConversation.Create("t", Guid.CreateVersion7());
+        _currentUser.GetUserId().Returns(_userId);
+    }
+
+    private async Task<Guid> SeedConversationAsync(AiDbContext db)
+    {
+        var conversation = AiConversation.Create("t", _userId);
         db.AiConversations.Add(conversation);
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
@@ -32,11 +38,10 @@ public sealed class DeleteAiConversationCommandHandlerTests
         // Arrange — the interceptor is what converts Remove into an IsDeleted flip, and it comes from
         // DI in production, so a hand-built context needs it attached explicitly.
         _currentUser.IsAuthenticated().Returns(true);
-        _currentUser.GetUserId().Returns(Guid.CreateVersion7());
         await using AiDbContext db = _harness.CreateContext(
             withAuditInterceptor: true, currentUser: _currentUser);
         Guid id = await SeedConversationAsync(db);
-        var handler = new DeleteAiConversationCommandHandler(db);
+        var handler = new DeleteAiConversationCommandHandler(db, _currentUser);
 
         // Act
         Unit result = await handler.Handle(new DeleteAiConversationCommand(id), CancellationToken.None);
@@ -56,7 +61,7 @@ public sealed class DeleteAiConversationCommandHandlerTests
     {
         await using AiDbContext db = _harness.CreateContext(withAuditInterceptor: true);
         Guid id = await SeedConversationAsync(db);
-        var handler = new DeleteAiConversationCommandHandler(db);
+        var handler = new DeleteAiConversationCommandHandler(db, _currentUser);
 
         await handler.Handle(new DeleteAiConversationCommand(id), CancellationToken.None);
 
@@ -73,12 +78,27 @@ public sealed class DeleteAiConversationCommandHandlerTests
 
         // Act
         NotFoundException ex = await Should.ThrowAsync<NotFoundException>(() =>
-            new DeleteAiConversationCommandHandler(db)
+            new DeleteAiConversationCommandHandler(db, _currentUser)
                 .Handle(new DeleteAiConversationCommand(missing), CancellationToken.None).AsTask());
 
         // Assert
         ex.MessageKey.ShouldBe("Ai.ConversationNotFound");
         ex.ResourceSource.ShouldBe(typeof(AiResources));
+    }
+
+    [Fact]
+    public async Task Handle_Should_Not_Delete_Another_Users_Conversation()
+    {
+        await using AiDbContext db = _harness.CreateContext(withAuditInterceptor: true, currentUser: _currentUser);
+        Guid id = await SeedConversationAsync(db);
+        _currentUser.GetUserId().Returns(Guid.CreateVersion7());
+
+        await Should.ThrowAsync<NotFoundException>(() => new DeleteAiConversationCommandHandler(db, _currentUser)
+            .Handle(new DeleteAiConversationCommand(id), CancellationToken.None).AsTask());
+
+        AiConversation? row = await db.AiConversations.IgnoreQueryFilters().AsNoTracking()
+            .FirstOrDefaultAsync(c => c.Id == id);
+        row.ShouldNotBeNull().IsDeleted.ShouldBeFalse();
     }
 
     [Fact]
@@ -93,7 +113,7 @@ public sealed class DeleteAiConversationCommandHandlerTests
 
         // Act — a second context bound to the other tenant, over the same database.
         await using AiDbContext db = _harness.CreateContext(AiTestHarness.TenantB);
-        await Should.ThrowAsync<NotFoundException>(() => new DeleteAiConversationCommandHandler(db)
+        await Should.ThrowAsync<NotFoundException>(() => new DeleteAiConversationCommandHandler(db, _currentUser)
             .Handle(new DeleteAiConversationCommand(id), CancellationToken.None).AsTask());
 
         // Assert — the row is untouched, not soft-deleted.

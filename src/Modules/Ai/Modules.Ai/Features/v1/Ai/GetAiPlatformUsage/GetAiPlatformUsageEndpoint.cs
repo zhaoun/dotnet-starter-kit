@@ -24,7 +24,7 @@ public static class GetAiPlatformUsageEndpoint
         })
         .WithName("GetAiPlatformUsage")
         .WithSummary("Get platform-wide AI token usage across all tenants (operator monitoring)")
-        .RequirePermission(AiPermissions.Ai.Monitor)
+        .RequirePermission(AiPermissions.Ai.MonitorPlatform)
         .Produces<AiPlatformUsageDto>(StatusCodes.Status200OK);
     }
 }

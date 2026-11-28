@@ -7,10 +7,8 @@ namespace FSH.Modules.Private.Owner.Contracts.Authorization;
 /// so a SaaS build — which never loads this assembly — does not advertise them either.
 ///
 /// <para>
-/// One entry, deliberately: everything this surface exposes is read-only diagnostics, so there is no
-/// "manage" action to gate yet. Adding a System.Manage permission before an endpoint needs it would put
-/// an ungrantable name in the catalog, and the startup permission sync would then revoke nothing at all
-/// while advertising a capability that does not exist.
+/// Everything this surface exposes is read-only diagnostics. Sandbox monitoring is Owner-only rather
+/// than basic because it exposes deployment inventory; there is no manage action until an endpoint needs one.
 /// </para>
 /// </summary>
 public static class OwnerPermissions
@@ -19,10 +17,14 @@ public static class OwnerPermissions
     {
         public const string Resource = nameof(System);
         public const string View = $"Permissions.{Resource}.View";
+        public const string SandboxView = $"Permissions.{Resource}.Sandbox.View";
+        public const string AiExtensionsManage = $"Permissions.{Resource}.AiExtensions.Manage";
     }
 
     public static IReadOnlyList<FshPermission> All { get; } =
     [
         new("View Deployment Diagnostics", ActionConstants.View, System.Resource, IsBasic: true),
+        new("View Local Sandbox Monitoring", "Sandbox.View", System.Resource),
+        new("Manage Local AI Extensions", "AiExtensions.Manage", System.Resource),
     ];
 }

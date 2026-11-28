@@ -53,10 +53,17 @@ const ConfirmEmailPage = lazyNamed(
 const PrivateOverviewPage = lazyNamed(
   () => import("@/pages/private/overview"),
   "PrivateOverviewPage",
+  ["system"],
 );
-const LicensePage = lazyNamed(() => import("@/pages/private/license"), "LicensePage");
-const SystemPage = lazyNamed(() => import("@/pages/private/system"), "SystemPage");
-const BackupPage = lazyNamed(() => import("@/pages/private/backup"), "BackupPage");
+const LicensePage = lazyNamed(() => import("@/pages/private/license"), "LicensePage", ["system"]);
+const SystemPage = lazyNamed(() => import("@/pages/private/system"), "SystemPage", ["system"]);
+const SandboxMonitoringPage = lazyNamed(
+  () => import("@/pages/private/sandbox-monitoring"),
+  "SandboxMonitoringPage",
+  ["system"],
+);
+const ExtensionsPage = lazyNamed(() => import("@/pages/private/extensions"), "ExtensionsPage", ["extensions"]);
+const BackupPage = lazyNamed(() => import("@/pages/private/backup"), "BackupPage", ["system"]);
 
 const ActivityPage = lazyNamed(() => import("@/pages/activity"), "ActivityPage", ["activity", "audits"]);
 const BrandsPage = lazyNamed(() => import("@/pages/catalog/brands"), "BrandsPage", ["catalog"]);
@@ -140,6 +147,8 @@ export const router = createBrowserRouter([
           { index: true, element: withSuspense(<PrivateOverviewPage />) },
           { path: "license", element: withSuspense(<LicensePage />) },
           { path: "system", element: withSuspense(<SystemPage />) },
+          { path: "system/sandbox", element: withSuspense(<SandboxMonitoringPage />) },
+          { path: "system/extensions", element: withSuspense(<ExtensionsPage />) },
           { path: "backup", element: withSuspense(<BackupPage />) },
           { path: "activity", element: withSuspense(<ActivityPage />) },
           { path: "system/health", element: withSuspense(<HealthPage />) },

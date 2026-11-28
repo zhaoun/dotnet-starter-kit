@@ -14,24 +14,19 @@ using Microsoft.Extensions.Logging;
 namespace FSH.Modules.Files.Services;
 
 /// <summary>
-/// Changes a <see cref="FileAsset"/> and, when its object is no longer under the storage root for its
-/// <see cref="FileAsset.Visibility"/>, moves the object there. Bucket policies grant anonymous read on
-/// <c>public/*</c> only, so the key has to follow the visibility.
+/// Changes a <see cref="FileAsset"/> and moves every distinct immutable object referenced by its
+/// revisions when the visibility root no longer matches. Legacy assets without revisions continue to
+/// use their current snapshot key.
 /// <para>
 /// <b>Serialization.</b> Everything happens while holding the file's row lock (<c>SELECT … FOR UPDATE</c>
-/// on PostgreSQL) inside one transaction, and the row is re-read after the lock is taken. A migration
-/// racing a user's visibility flip, or two flips racing each other, therefore run one after the other,
-/// and each sees the other's result before deciding what to move.
+/// on PostgreSQL) inside one transaction, and the row and revisions are re-read after the lock is taken.
+/// A visibility migration, restore or replacement racing this operation therefore runs one after the other.
 /// </para>
 /// <para>
-/// <b>Move order.</b> Copy → commit (row + <see cref="FileStorageKeyChangedIntegrationEvent"/>) → delete the
-/// old object. A copy left by a crashed attempt is reused. The old object is deleted only once no row
-/// references it (<see cref="DeleteIfUnreferencedAsync"/>): first right after the commit, and again by
-/// <c>DeleteSupersededObjectHandler</c> when the outbox delivers the event, which retries with backoff
-/// until the object is really gone. A crash or a swallowed store error therefore leaves at most a
-/// temporary orphan, never a row pointing at nothing and never a public copy of a private file for good.
-/// When the copy succeeds but the commit fails, the copy is removed again (and its bytes refunded), since
-/// no row will ever point at it.
+/// <b>Move order.</b> Copy each distinct key → commit all revision references, the current snapshot and
+/// one <see cref="FileStorageKeyChangedIntegrationEvent"/> per moved key → delete old objects only when
+/// unreferenced. The outbox retries deferred deletes. Copies made by a failed attempt are discarded and
+/// their metered bytes refunded by the storage decorator.
 /// </para>
 /// </summary>
 public sealed partial class FileStorageRelocator(
@@ -42,10 +37,9 @@ public sealed partial class FileStorageRelocator(
     ILogger<FileStorageRelocator> logger)
 {
     /// <summary>
-    /// Locks the file's row, re-reads it, applies <paramref name="mutate"/> and saves, relocating the
-    /// object when the visibility root no longer matches. <paramref name="mutate"/> returns <c>false</c>
-    /// to leave the row untouched (for example when the re-read row no longer needs the change).
-    /// Returns the asset as re-read (and possibly changed), or <c>null</c> when it does not exist.
+    /// Locks the file's row, re-reads it and its revisions, applies <paramref name="mutate"/> and saves,
+    /// relocating every distinct final object when the visibility root no longer matches.
+    /// <paramref name="mutate"/> returns <c>false</c> to leave the row untouched.
     /// </summary>
     public async Task<FileAsset?> ApplyAsync(
         Guid fileAssetId,
@@ -55,8 +49,8 @@ public sealed partial class FileStorageRelocator(
         ArgumentNullException.ThrowIfNull(mutate);
 
         FileAsset? result = null;
-        string? supersededKey = null;
-        string? copiedKey = null;
+        List<string> supersededKeys = [];
+        List<string> copiedKeys = [];
         var strategy = db.Database.CreateExecutionStrategy();
         try
         {
@@ -65,69 +59,113 @@ public sealed partial class FileStorageRelocator(
                 // A retried attempt starts from the database again, not from the failed attempt's state.
                 db.ChangeTracker.Clear();
                 result = null;
-                supersededKey = null;
+                supersededKeys = [];
+                copiedKeys = [];
 
                 await using var transaction = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
                 var asset = await LoadLockedAsync(fileAssetId, ct).ConfigureAwait(false);
-                if (asset is null || !mutate(asset))
+                if (asset is null)
+                {
+                    return;
+                }
+
+                var revisions = await db.FileRevisions
+                    .Where(r => r.FileAssetId == fileAssetId)
+                    .ToListAsync(ct)
+                    .ConfigureAwait(false);
+                if (!mutate(asset))
                 {
                     result = asset;
                     return;
                 }
 
-                var oldKey = asset.StorageKey;
-                var newKey = StorageKeyBuilder.ForVisibility(oldKey, asset.Visibility);
-                var moves = !string.Equals(oldKey, newKey, StringComparison.Ordinal);
-                if (moves)
+                var oldKeys = revisions
+                    .Select(r => r.StorageKey)
+                    .Where(key => !string.IsNullOrWhiteSpace(key))
+                    .Select(key => key!)
+                    .Distinct(StringComparer.Ordinal)
+                    .ToList();
+                if (oldKeys.Count == 0 && !string.IsNullOrWhiteSpace(asset.StorageKey))
                 {
-                    // Skip the copy only on a confirmed hit: ExistsAsync reports false on store errors, and the
-                    // copy itself throws on a missing source or a store failure, which aborts before the row moves.
+                    // Compatibility with rows created before FileRevisions existed.
+                    oldKeys.Add(asset.StorageKey);
+                }
+
+                foreach (var oldKey in oldKeys)
+                {
+                    var newKey = StorageKeyBuilder.ForVisibility(oldKey, asset.Visibility);
+                    if (string.Equals(oldKey, newKey, StringComparison.Ordinal))
+                    {
+                        continue;
+                    }
+
+                    // Skip the copy only on a confirmed hit: ExistsAsync reports false on store errors,
+                    // while CopyAsync throws on a missing source or store failure.
                     if (!await storage.ExistsAsync(newKey, ct).ConfigureAwait(false))
                     {
                         await storage.CopyAsync(oldKey, newKey, ct).ConfigureAwait(false);
+                        copiedKeys.Add(newKey);
                     }
 
-                    copiedKey = newKey;
-                    asset.RelocateStorage(newKey);
+                    foreach (var revision in revisions.Where(r =>
+                        string.Equals(r.StorageKey, oldKey, StringComparison.Ordinal)))
+                    {
+                        revision.RelocateStorage(newKey);
+                    }
+                    if (string.Equals(asset.StorageKey, oldKey, StringComparison.Ordinal))
+                    {
+                        asset.RelocateStorage(newKey);
+                    }
+
+                    supersededKeys.Add(oldKey);
                 }
 
-                // acceptAllChangesOnSuccess: false keeps the tracked changes if the commit fails and the
-                // execution strategy retries; they are accepted once the commit has gone through.
-                await db.SaveChangesAsync(acceptAllChangesOnSuccess: false, ct).ConfigureAwait(false);
-                if (moves)
+                if (supersededKeys.Count == 0)
                 {
+                    await db.SaveChangesAsync(acceptAllChangesOnSuccess: false, ct).ConfigureAwait(false);
+                    result = asset;
+                    return;
+                }
+
+                // Keep tracked changes if the commit fails so an execution-strategy retry can save them.
+                await db.SaveChangesAsync(acceptAllChangesOnSuccess: false, ct).ConfigureAwait(false);
+                foreach (var oldKey in supersededKeys)
+                {
+                    var newKey = StorageKeyBuilder.ForVisibility(oldKey, asset.Visibility);
                     await outbox.AddAsync(NewEvent(asset, oldKey, newKey), ct).ConfigureAwait(false);
                 }
 
                 await transaction.CommitAsync(ct).ConfigureAwait(false);
                 db.ChangeTracker.AcceptAllChanges();
-
                 result = asset;
-                supersededKey = moves ? oldKey : null;
             }, cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception ex) when (copiedKey is not null)
+        catch (Exception ex) when (copiedKeys.Count > 0)
         {
-            // The object was copied but the row never moved to it, so nothing references the copy while
-            // the quota decorator has charged it. Remove it (RemoveAsync refunds the bytes once it is gone).
-            await DiscardCopyAsync(fileAssetId, copiedKey, ex).ConfigureAwait(false);
+            // No committed row references these copies. RemoveAsync also refunds their metered bytes.
+            await DiscardCopiesAsync(fileAssetId, copiedKeys, ex).ConfigureAwait(false);
             throw;
         }
 
-        if (supersededKey is not null && result is not null)
+        if (result is not null)
         {
-            LogRelocated(logger, result.Id, supersededKey, result.StorageKey);
-
-            // First attempt at removing the old object. Not tied to the caller's token: the row already
-            // points elsewhere, so an aborted request must not leave the old (possibly public) copy behind.
-            // The outbox handler retries this until it sticks.
-            try
+            foreach (var oldKey in supersededKeys.Distinct(StringComparer.Ordinal))
             {
-                await DeleteIfUnreferencedAsync(result.Id, supersededKey, CancellationToken.None).ConfigureAwait(false);
+                try
+                {
+                    // The row already points elsewhere. The outbox retries this until the old object is
+                    // gone, including when a historical revision still protects it from deletion.
+                    await DeleteIfUnreferencedAsync(result.Id, oldKey, CancellationToken.None).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    LogDeleteDeferred(logger, ex, result.Id);
+                }
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+
+            if (supersededKeys.Count > 0)
             {
-                LogDeleteDeferred(logger, ex, result.Id, supersededKey);
+                LogRelocated(logger, result.Id, supersededKeys.Count);
             }
         }
 
@@ -135,10 +173,10 @@ public sealed partial class FileStorageRelocator(
     }
 
     /// <summary>
-    /// Deletes the object at <paramref name="storageKey"/> once no FileAsset row references it, holding
-    /// <paramref name="fileAssetId"/>'s row lock so a concurrent move of that file cannot copy into the key
-    /// while it is being deleted. Throws when the object is still there afterwards, so callers (the outbox)
-    /// retry. A key some row still references is left alone and counts as done.
+    /// Deletes the object at <paramref name="storageKey"/> once no current asset snapshot or file
+    /// revision references it, holding <paramref name="fileAssetId"/>'s row lock so a concurrent move
+    /// cannot copy into the key while it is being deleted. Throws when the object is still present so
+    /// the outbox retries. A referenced key is left alone and counts as done.
     /// </summary>
     public async Task DeleteIfUnreferencedAsync(Guid fileAssetId, string storageKey, CancellationToken cancellationToken = default)
     {
@@ -151,19 +189,26 @@ public sealed partial class FileStorageRelocator(
             await using var transaction = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
             _ = await LoadLockedAsync(fileAssetId, ct).ConfigureAwait(false);
 
-            var referenced = await db.FileAssets
-                .IgnoreQueryFilters([QueryFilters.SoftDelete])
-                .AnyAsync(f => f.StorageKey == storageKey, ct)
+            var referenced = await db.FileRevisions
+                .AnyAsync(r => r.StorageKey == storageKey, ct)
                 .ConfigureAwait(false);
+            if (!referenced)
+            {
+                referenced = await db.FileAssets
+                    .IgnoreQueryFilters([QueryFilters.SoftDelete])
+                    .AnyAsync(f => f.StorageKey == storageKey, ct)
+                    .ConfigureAwait(false);
+            }
+
             if (!referenced)
             {
                 await storage.RemoveAsync(storageKey, ct).ConfigureAwait(false);
 
-                // RemoveAsync swallows store errors, so check the delete actually took.
+                // Providers swallow delete errors, so confirm the object is actually gone.
                 if (await storage.ExistsAsync(storageKey, ct).ConfigureAwait(false))
                 {
                     throw new InvalidOperationException(
-                        $"Superseded object '{storageKey}' of file {fileAssetId} is still present after delete.");
+                        $"Superseded object of file {fileAssetId} is still present after delete.");
                 }
             }
 
@@ -171,18 +216,21 @@ public sealed partial class FileStorageRelocator(
         }, cancellationToken).ConfigureAwait(false);
     }
 
-    // Best-effort and not tied to the caller's token: the caller's failure is what gets reported. Goes
-    // through DeleteIfUnreferencedAsync, so a copy a concurrent move has since committed is left alone.
-    private async Task DiscardCopyAsync(Guid fileAssetId, string copiedKey, Exception failure)
+    // Best-effort and not tied to the caller's token. Each copy is checked independently so a shared
+    // destination or a concurrent committed reference is never removed.
+    private async Task DiscardCopiesAsync(Guid fileAssetId, IEnumerable<string> copiedKeys, Exception failure)
     {
-        LogCommitFailed(logger, failure, fileAssetId, copiedKey);
-        try
+        LogCommitFailed(logger, failure, fileAssetId);
+        foreach (var copiedKey in copiedKeys.Distinct(StringComparer.Ordinal))
         {
-            await DeleteIfUnreferencedAsync(fileAssetId, copiedKey, CancellationToken.None).ConfigureAwait(false);
-        }
-        catch (Exception ex)
-        {
-            LogDiscardCopyFailed(logger, ex, fileAssetId, copiedKey);
+            try
+            {
+                await DeleteIfUnreferencedAsync(fileAssetId, copiedKey, CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                LogDiscardCopyFailed(logger, ex, fileAssetId);
+            }
         }
     }
 
@@ -213,23 +261,21 @@ public sealed partial class FileStorageRelocator(
         OldStorageKey: oldKey,
         NewStorageKey: newKey,
         Visibility: asset.Visibility,
-        // The API's current public URL for the new key, so consumers don't keep an outdated base
-        // (e.g. a compose URL built before PublicBaseUrl was set).
         NewPublicUrl: asset.Visibility == Visibility.Public ? storage.BuildPublicUrl(newKey) : null);
 
     [LoggerMessage(Level = LogLevel.Information,
-        Message = "[Files] moved file {FileAssetId} from {OldStorageKey} to {NewStorageKey}")]
-    private static partial void LogRelocated(ILogger logger, Guid fileAssetId, string oldStorageKey, string newStorageKey);
+        Message = "[Files] relocated {ObjectCount} distinct object(s) for file {FileAssetId}")]
+    private static partial void LogRelocated(ILogger logger, Guid fileAssetId, int objectCount);
 
     [LoggerMessage(Level = LogLevel.Warning,
-        Message = "[Files] move of file {FileAssetId} failed after copying it to {StorageKey}; removing the copy")]
-    private static partial void LogCommitFailed(ILogger logger, Exception exception, Guid fileAssetId, string storageKey);
+        Message = "[Files] move of file {FileAssetId} failed after copying object(s); removing unreferenced copies")]
+    private static partial void LogCommitFailed(ILogger logger, Exception exception, Guid fileAssetId);
 
     [LoggerMessage(Level = LogLevel.Error,
-        Message = "[Files] could not remove the unused copy {StorageKey} of file {FileAssetId}; it stays orphaned and charged to quota")]
-    private static partial void LogDiscardCopyFailed(ILogger logger, Exception exception, Guid fileAssetId, string storageKey);
+        Message = "[Files] could not remove an unused copy for file {FileAssetId}; it stays orphaned and charged to quota")]
+    private static partial void LogDiscardCopyFailed(ILogger logger, Exception exception, Guid fileAssetId);
 
     [LoggerMessage(Level = LogLevel.Warning,
-        Message = "[Files] could not delete the superseded object {StorageKey} of file {FileAssetId} yet; the outbox retries it")]
-    private static partial void LogDeleteDeferred(ILogger logger, Exception exception, Guid fileAssetId, string storageKey);
+        Message = "[Files] could not delete a superseded object of file {FileAssetId} yet; the outbox retries it")]
+    private static partial void LogDeleteDeferred(ILogger logger, Exception exception, Guid fileAssetId);
 }

@@ -1,3 +1,4 @@
+using FSH.Framework.Core.Context;
 using FSH.Framework.Persistence;
 using FSH.Framework.Shared.Persistence;
 using FSH.Modules.Ai.Contracts.Dtos;
@@ -10,7 +11,7 @@ using Microsoft.Extensions.Options;
 
 namespace FSH.Modules.Ai.Features.v1.Ai.ListAiConversations;
 
-public sealed class ListAiConversationsQueryHandler(AiDbContext dbContext, IOptions<AiOptions> options)
+public sealed class ListAiConversationsQueryHandler(AiDbContext dbContext, IOptions<AiOptions> options, ICurrentUser currentUser)
     : IQueryHandler<ListAiConversationsQuery, PagedResponse<AiConversationDto>>
 {
     public async ValueTask<PagedResponse<AiConversationDto>> Handle(
@@ -24,7 +25,10 @@ public sealed class ListAiConversationsQueryHandler(AiDbContext dbContext, IOpti
             ? 20
             : query.PageSize;
 
-        IQueryable<AiConversation> q = dbContext.AiConversations.AsNoTracking();
+        Guid userId = currentUser.GetUserId();
+        IQueryable<AiConversation> q = dbContext.AiConversations
+            .AsNoTracking()
+            .Where(c => c.CreatedByUserId == userId);
 
         if (query.Status is { } status)
         {
@@ -55,6 +59,7 @@ public sealed class ListAiConversationsQueryHandler(AiDbContext dbContext, IOpti
                 c.CreatedAtUtc,
                 c.UpdatedAtUtc,
                 c.ModelId,
+                c.ApprovalMode,
                 MessageCount = dbContext.AiMessages.Count(m => m.ConversationId == c.Id),
             })
             .ToListAsync(cancellationToken)
@@ -77,6 +82,7 @@ public sealed class ListAiConversationsQueryHandler(AiDbContext dbContext, IOpti
             Items = rows
                 .Select(r => new AiConversationDto(
                     r.Id, r.Title, r.Status, r.CreatedByUserId, r.CreatedAtUtc, r.UpdatedAtUtc, r.MessageCount, r.ModelId,
+                    r.ApprovalMode,
                     sandboxOn,
                     AiMappings.SandboxStatus(sandboxOn, leases.GetValueOrDefault(r.Id))))
                 .ToList(),

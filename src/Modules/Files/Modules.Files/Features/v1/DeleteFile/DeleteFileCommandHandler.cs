@@ -35,9 +35,8 @@ public sealed class DeleteFileCommandHandler(
                 .Localized<FilesResources>("Files.NotAllowedToDelete");
         }
 
-        // Soft-delete: AuditableEntitySaveChangesInterceptor sets IsDeleted/DeletedOnUtc/DeletedBy on
-        // Remove() for ISoftDeletable; byte purge runs later via PurgeDeletedFilesJob post-retention.
-        db.FileAssets.Remove(f);
+        // Mark the aggregate soft-deleted without asking EF to cascade-delete required revisions.
+        f.MarkDeleted(userId, DateTimeOffset.UtcNow);
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         return Unit.Value;
     }

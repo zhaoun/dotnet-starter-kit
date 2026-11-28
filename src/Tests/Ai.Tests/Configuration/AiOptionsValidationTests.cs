@@ -159,7 +159,8 @@ public sealed class AiOptionsValidationTests
     [Theory]
     [InlineData(0)]
     [InlineData(-1)]
-    public void Validate_Should_Fail_When_Root_MaxIterations_Is_Not_Positive(int maxIterations)
+    [InlineData(51)]
+    public void Validate_Should_Fail_When_Root_MaxIterations_Is_Outside_The_Allowed_Range(int maxIterations)
     {
         Validate(new AiOptions { MaxIterations = maxIterations })
             .ShouldContain(m => m.Contains("MaxIterations", StringComparison.Ordinal));
@@ -279,6 +280,40 @@ public sealed class AiOptionsValidationTests
 
         Validate(options).ShouldBeEmpty();
         options.Sandbox.IsConfigured.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void Sandbox_Defaults_Should_Use_The_Five_Minute_Template_Minimum()
+    {
+        AiSandboxOptions sandbox = new();
+
+        sandbox.SandboxTimeoutSeconds.ShouldBe(300);
+        sandbox.IdleGraceSeconds.ShouldBe(60);
+        sandbox.SuspendRetentionSeconds.ShouldBe(300);
+    }
+
+    [Theory]
+    [InlineData(299)]
+    [InlineData(86401)]
+    public void Validate_Should_Reject_A_Sandbox_Timeout_Outside_The_Vendor_Range(int seconds)
+    {
+        AiSandboxOptions sandbox = ConfiguredSandbox("agsx");
+        sandbox.SandboxTimeoutSeconds = seconds;
+        sandbox.IdleGraceSeconds = 1;
+
+        Validate(new AiOptions { Sandbox = sandbox })
+            .ShouldContain(m => m.Contains("SandboxTimeoutSeconds", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Validate_Should_Reject_An_Idle_Grace_That_Outlives_The_Sandbox_Timeout()
+    {
+        AiSandboxOptions sandbox = ConfiguredSandbox("agsx");
+        sandbox.SandboxTimeoutSeconds = 300;
+        sandbox.IdleGraceSeconds = 300;
+
+        Validate(new AiOptions { Sandbox = sandbox })
+            .ShouldContain(m => m.Contains("IdleGraceSeconds", StringComparison.Ordinal));
     }
 
     [Fact]

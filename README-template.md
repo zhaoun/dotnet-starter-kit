@@ -1,15 +1,15 @@
 # FSH.Starter
 
 Your application, generated from the **FSH .NET Starter Kit** — a production-ready modular
-.NET 10 monolith with two React 19 apps, multitenancy, identity, background jobs, and
-cloud-native deploy.
+.NET 11 monolith with two React 19 apps, multitenancy, identity, AI agents, background jobs,
+private/on-prem delivery, and cloud-native deploy.
 
 You **own all of this source**. There are no framework NuGet packages to track or upgrade —
 the shared code lives in `src/BuildingBlocks` and is yours to change.
 
 ## Prerequisites
 
-- [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
+- [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0)
 - [Node.js 20.19+ or 22.13+](https://nodejs.org) — for the React apps
 - [Docker](https://www.docker.com/) — Postgres, Redis, RustFS (orchestrated by Aspire)
 
@@ -46,13 +46,35 @@ cd clients/dashboard && npm install && npm run dev   # → http://localhost:5174
 
 The React apps read their API URL at runtime from `public/config.json` — no rebuild to repoint.
 
+## AI agents
+
+The application starts without AI credentials. Chat works once an OpenAI-compatible provider is configured;
+file and script tools appear only after a sandbox is configured.
+
+```bash
+dotnet user-secrets set "Ai:Providers:deepseek:ApiKey" "<provider-key>" \
+  --project src/Host/FSH.Starter.Api
+
+dotnet user-secrets set "Ai:Sandbox:ApiKey" "<sandbox-data-plane-key>" \
+  --project src/Host/FSH.Starter.Api
+```
+
+For Tencent AGSX management operations also set `Ai:Sandbox:SecretId` and `Ai:Sandbox:SecretKey`,
+and set `Ai:Sandbox:Domain`, `Ai:Sandbox:Template`, and `Ai:Sandbox:Region` to the values from your
+sandbox account. Never commit provider or sandbox credentials. The bundled Office sandbox image is
+`deploy/sandbox/Dockerfile`; publish it to your vendor registry and use that image/template in AGSX.
+
+The agent supports AG-UI streaming, persisted conversations, model authorization, tool approval,
+file reads, versioned writes, script execution, usage accounting, and sandbox monitoring. Approval
+mode is per conversation; only users with `Permissions.Ai.Approve` may enable automatic approval.
+
 ## Project structure
 
 ```
 src/
   BuildingBlocks/      Shared framework libraries — yours to modify
-  Modules/             Bounded contexts: Identity, Multitenancy, Auditing, Billing,
-                       Catalog, Chat, Files, Notifications, Tickets, Webhooks
+  Modules/             Bounded contexts: Identity, Multitenancy, Auditing, Billing, Ai,
+                       Catalog, Chat, Files, Notifications, Tickets, Webhooks, Private
   Host/
     FSH.Starter.Api/                    API composition root
     FSH.Starter.AppHost/                .NET Aspire orchestrator
@@ -86,6 +108,9 @@ This project shipped with sensible defaults. Before production:
       `clients/dashboard/public/logo-fullstackhero.png` with your own.
 - [ ] **Mail** — configure SMTP / SendGrid under `MailOptions` in
       `src/Host/FSH.Starter.Api/appsettings.json`.
+- [ ] **Storage** — Production requires S3-compatible storage; local storage is development-only.
+- [ ] **AI** — configure provider credentials, per-user token budget, model catalog, and a network-restricted
+      sandbox template before enabling file or script tools.
 - [ ] **OpenAPI contact** — update `OpenApiOptions.Contact` in `appsettings.json`.
 - [ ] **Container registry & infra** — set your registry and review bucket / database names
       in `deploy/terraform/apps/starter/**/variables.tf` and `terraform.tfvars`.
@@ -108,10 +133,23 @@ Sign in to the admin console as `admin@root.com` using the `SEED_ADMIN_PASSWORD`
 3. Endpoint, wired into the module's `MapEndpoints()`
 4. Tests
 
+## Private / on-prem edition
+
+```bash
+dotnet build src/FSH.Private.slnx -m:1
+cd clients/dashboard && npm run build:private
+```
+
+The private solution excludes SaaS Billing and platform-management assemblies. License signing stays
+outside the delivered private graph.
+
 ## Running tests
 
 ```bash
 dotnet test src/FSH.Starter.slnx       # integration tests require Docker
+dotnet test src/FSH.Private.slnx
+cd clients/admin && npm run test:e2e
+cd clients/dashboard && npm run test:e2e && npm run test:e2e:private
 ```
 
 ## Learn more

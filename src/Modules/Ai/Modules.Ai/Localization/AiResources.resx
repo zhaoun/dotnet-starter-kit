@@ -73,6 +73,12 @@
   <data name="Ai.ApproveForbidden" xml:space="preserve">
     <value>You do not have permission to resolve AI tool approvals.</value>
   </data>
+  <data name="Ai.ApprovalModeForbidden" xml:space="preserve">
+    <value>Automatic tool approval requires the AI approval permission.</value>
+  </data>
+  <data name="Ai.SandboxPublicNetworkDisabled" xml:space="preserve">
+    <value>Public sandbox networking is disabled by default.</value>
+  </data>
   <data name="Ai.SessionFingerprintMismatch" xml:space="preserve">
     <value>This conversation's agent configuration has changed. Start a new conversation to continue.</value>
   </data>
@@ -118,10 +124,43 @@
   <data name="Ai.UserModelsExceedTenant" xml:space="preserve">
     <value>One or more models are not available to this tenant. Choose only from the tenant's allowed models.</value>
   </data>
+  <data name="Ai.ExtensionNotFound" xml:space="preserve">
+    <value>AI extension '{0}' was not found.</value>
+  </data>
+  <data name="Ai.ExtensionStateConflict" xml:space="preserve">
+    <value>The AI extension state was changed by another operator.</value>
+  </data>
+  <data name="Validation.AiExtensionIdRequired" xml:space="preserve">
+    <value>An AI extension id is required.</value>
+  </data>
   <data name="Ai.ModelsListTooLong" xml:space="preserve">
     <value>The model list is too long. Select fewer models.</value>
   </data>
   <data name="Ai.ModelForbidden" xml:space="preserve">
     <value>You do not have access to the selected AI model. Choose a model from your available list.</value>
+  </data>
+  <data name="Ai.SandboxToolManagementNotConfigured" xml:space="preserve">
+    <value>Tencent AGSX sandbox tool management is not configured.</value>
+  </data>
+  <data name="Ai.SandboxToolNotFound" xml:space="preserve">
+    <value>Sandbox tool '{0}' was not found.</value>
+  </data>
+  <data name="Ai.SandboxToolNotFoundGeneric" xml:space="preserve">
+    <value>Sandbox tool was not found.</value>
+  </data>
+  <data name="Ai.SandboxToolInUse" xml:space="preserve">
+    <value>Sandbox tool is in use. Stop the instances that use it before deleting it.</value>
+  </data>
+  <data name="Ai.SandboxToolNameUnavailable" xml:space="preserve">
+    <value>Sandbox tool name is unavailable or invalid.</value>
+  </data>
+  <data name="Ai.SandboxToolOperationFailed" xml:space="preserve">
+    <value>The Tencent AGSX sandbox tool operation failed. Try again later.</value>
+  </data>
+  <data name="Ai.SandboxToolInvalid" xml:space="preserve">
+    <value>Sandbox tool field '{0}' has an invalid value.</value>
+  </data>
+  <data name="Ai.SandboxToolImageRequired" xml:space="preserve">
+    <value>A custom sandbox tool requires a container image.</value>
   </data>
 </root>

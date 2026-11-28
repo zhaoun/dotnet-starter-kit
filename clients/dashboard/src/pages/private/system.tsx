@@ -1,65 +1,55 @@
+import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 import { getDeploymentInfo } from "@/api/system";
 
-/**
- * Private-edition System settings page: what is running and how it is wired.
- *
- * Read-only on purpose. Editing SMTP or object storage from the browser would mean persisting those
- * secrets to a file on the customer's disk, which is a weaker store than the environment variables and
- * secret managers the deployment already has; so this surface reports the effective configuration with
- * credentials masked as booleans, and changing it stays a configuration act.
- */
 export function SystemPage() {
+  const { t } = useTranslation("system");
   const info = useQuery({ queryKey: ["system", "deployment"], queryFn: getDeploymentInfo });
   const data = info.data;
 
   return (
     <div className="space-y-6">
       <header className="space-y-1">
-        <h1 className="text-2xl font-semibold">System</h1>
-        <p className="text-sm opacity-70">
-          Version and integration status for this installation. Credential values are never displayed —
-          only whether they are set — so this page can be screenshotted into a support ticket.
-        </p>
+        <h1 className="text-2xl font-semibold">{t("private.system.title")}</h1>
+        <p className="text-sm opacity-70">{t("private.system.description")}</p>
       </header>
 
       <section className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <Row label="Product version" value={data?.productVersion} />
-        <Row label="Build" value={data?.informationalVersion} />
-        <Row label=".NET runtime" value={data?.runtimeVersion} />
-        <Row label="Operating system" value={data?.operatingSystem} />
+        <Row label={t("private.system.productVersion")} value={data?.productVersion} />
+        <Row label={t("private.system.build")} value={data?.informationalVersion} />
+        <Row label={t("private.system.runtime")} value={data?.runtimeVersion} />
+        <Row label={t("private.system.os")} value={data?.operatingSystem} />
       </section>
 
       <section className="space-y-2">
-        <h2 className="text-sm font-semibold">Data</h2>
+        <h2 className="text-sm font-semibold">{t("private.system.data")}</h2>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <Row label="Provider" value={data?.databaseProvider} />
-          <Row label="Database" value={data?.databaseName} />
-          <Row label="Migrations assembly" value={data?.coreMigrationsAssembly} />
-          <Row label="Redis" value={data ? (data.redisConfigured ? "configured" : "not configured (in-process cache)") : undefined} />
+          <Row label={t("private.system.provider")} value={data?.databaseProvider} />
+          <Row label={t("private.system.database")} value={data?.databaseName} />
+          <Row label={t("private.system.migrationsAssembly")} value={data?.coreMigrationsAssembly} />
+          <Row label="Redis" value={data ? (data.redisConfigured ? t("private.system.redisConfigured") : t("private.system.redisLocal")) : undefined} />
         </div>
       </section>
 
       <section className="space-y-2">
-        <h2 className="text-sm font-semibold">Outbound mail</h2>
+        <h2 className="text-sm font-semibold">{t("private.system.mail")}</h2>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <Row label="SMTP" value={data ? (data.smtpConfigured ? "configured" : "not configured — mail is skipped") : undefined} />
-          <Row label="From address" value={data?.mailFrom} />
+          <Row label={t("private.system.smtp")} value={data ? (data.smtpConfigured ? t("private.system.smtpConfigured") : t("private.system.smtpMissing")) : undefined} />
+          <Row label={t("private.system.fromAddress")} value={data?.mailFrom} />
         </div>
       </section>
 
       <section className="space-y-2">
-        <h2 className="text-sm font-semibold">File storage</h2>
+        <h2 className="text-sm font-semibold">{t("private.system.storage")}</h2>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <Row label="Provider" value={data?.storageProvider} />
-          <Row label="Bucket" value={data?.storageBucket} />
-          <Row label="Credentials" value={data ? (data.storageCredentialsConfigured ? "configured" : "not configured") : undefined} />
+          <Row label={t("private.system.provider")} value={data?.storageProvider} />
+          <Row label={t("private.system.bucket")} value={data?.storageBucket} />
+          <Row label={t("private.system.credentials")} value={data ? (data.storageCredentialsConfigured ? t("private.system.credentialsConfigured") : t("private.system.credentialsMissing")) : undefined} />
         </div>
       </section>
 
       <p className="text-xs opacity-70">
-        Schema readiness (including whether a migration is still pending) is reported by the Health page,
-        which reads <code>/health/ready</code>; the licence itself lives at{" "}
+        {t("private.system.schemaReadinessPre")} <code>/health/ready</code>; {t("private.system.schemaReadinessPost")}{" "}
         <code>{data?.licenseEndpoint ?? "/api/v1/licensing"}</code>.
       </p>
     </div>

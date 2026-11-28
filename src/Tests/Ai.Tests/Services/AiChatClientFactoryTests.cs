@@ -67,7 +67,6 @@ public sealed partial class AiChatClientFactoryTests
         resolved.Endpoint.ShouldBe(Endpoint);
         resolved.ApiKey.ShouldBe(Key);
         resolved.ChatModel.ShouldBe(VendorModel, "the client talks to the vendor model string, not the catalog id");
-        resolved.MaxIterations.ShouldBe(8);
         resolved.TimeoutSeconds.ShouldBe(120);
     }
 

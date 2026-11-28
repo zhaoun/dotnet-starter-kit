@@ -23,7 +23,7 @@ public static class GetAiProviderBalanceEndpoint
         })
         .WithName("GetAiProviderBalance")
         .WithSummary("Get a configured AI provider's account balance (operator monitoring)")
-        .RequirePermission(AiPermissions.Ai.Monitor)
+        .RequirePermission(AiPermissions.Ai.MonitorPlatform)
         .Produces<AiProviderBalanceDto>(StatusCodes.Status200OK);
     }
 }

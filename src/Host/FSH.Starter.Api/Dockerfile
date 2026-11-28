@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
 
 # ── Build stage ─────────────────────────────────────────────────────
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /src
 
 # Copy the entire src/ tree so dotnet restore + publish have everything
@@ -24,7 +24,7 @@ RUN dotnet publish src/Host/FSH.Starter.Api/FSH.Starter.Api.csproj \
 # <ContainerFamily>noble</ContainerFamily> (SDK container publish, used by
 # the AWS deploy) is full noble because chiseled strips libgssapi_krb5 and
 # Npgsql's GSSAPI probe then logs a noisy (benign) load error in CloudWatch.
-FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:11.0-noble-chiseled AS runtime
 WORKDIR /app
 COPY --from=build /publish .
 

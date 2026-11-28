@@ -12,6 +12,7 @@ const BASE = "/api/v1/ai";
 // ─── Enums (string-serialized via JsonStringEnumConverter) ───────────────
 
 export type AiConversationStatus = "Active" | "Archived";
+export type AiApprovalMode = "AskEveryTime" | "AutoApprove";
 
 export type AiMessageRole = "User" | "Assistant" | "Tool" | "ApprovalRequest";
 
@@ -26,6 +27,7 @@ export type AiConversationDto = {
   updatedAtUtc: string | null;
   messageCount: number;
   modelId: string | null;
+  approvalMode: AiApprovalMode;
   /** Whether the deployment gives the agent file tools; false means no sandbox is configured. */
   fileToolsEnabled: boolean;
   /**
@@ -104,10 +106,11 @@ export type SearchAiConversationsParams = {
   sortDir?: "asc" | "desc";
 };
 
-/** One PATCH covers rename, archive and unarchive; an omitted field is left unchanged. */
+/** One PATCH covers rename, archive, unarchive and approval mode; an omitted field is left unchanged. */
 export type UpdateAiConversationInput = {
   title?: string;
   status?: AiConversationStatus;
+  approvalMode?: AiApprovalMode;
 };
 
 // ─── Endpoints ────────────────────────────────────────────────────────────
@@ -126,10 +129,13 @@ export function searchAiConversations(
 }
 
 /** 201 Created with a bare JSON string carrying the new conversation's Guid. */
-export function createAiConversation(title?: string): Promise<string> {
+export function createAiConversation(
+  title?: string,
+  approvalMode: AiApprovalMode = "AskEveryTime",
+): Promise<string> {
   return apiFetch<string>(`${BASE}/conversations`, {
     method: "POST",
-    body: JSON.stringify({ title: title ?? null }),
+    body: JSON.stringify({ title: title ?? null, approvalMode }),
   });
 }
 
@@ -144,6 +150,16 @@ export function updateAiConversation(
   return apiFetch<AiConversationDto>(`${BASE}/conversations/${encodeURIComponent(id)}`, {
     method: "PATCH",
     body: JSON.stringify(input),
+  });
+}
+
+export function setAiConversationApprovalMode(
+  id: string,
+  approvalMode: AiApprovalMode,
+): Promise<AiConversationDto> {
+  return apiFetch<AiConversationDto>(`${BASE}/conversations/${encodeURIComponent(id)}/approval-mode`, {
+    method: "PUT",
+    body: JSON.stringify({ approvalMode }),
   });
 }
 

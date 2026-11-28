@@ -10,6 +10,7 @@
         "Cloud",
         "Web",
         "React",
+        "AI",
         "Full Stack"
     ],
     "tags": {
@@ -18,7 +19,7 @@
     },
     "identity": "FullStackHero.NET.StarterKit",
     "name": "FullStackHero .NET Starter Kit",
-    "description": "A production-ready full-stack starter: modular .NET 10 monolith (VSA, CQRS, multitenancy, Identity, Aspire) + two React 19 apps + Docker/Terraform.",
+    "description": "A production-ready full-stack starter: modular .NET 11 monolith (VSA, CQRS, multitenancy, Identity, AI agents, Aspire) + two React 19 apps + Docker/Terraform.",
     "shortName": "fsh",
     "sourceName": "FSH.Starter",
     "preferNameDirectory": true,
@@ -173,13 +174,14 @@
                 "**/bin/**",
                 "**/obj/**",
                 ".mcp.json",
-                "global.json",
+                ".qoder/**",
                 "README.md",
                 "RELEASE-NOTES-*.md",
                 "LICENSE"
             ],
             "rename": {
-                "README-template.md": "README.md"
+                "README-template.md": "README.md",
+                "FSH.Private.slnx": "FSH.Starter.Private.slnx"
             },
             "modifiers": [
                 {

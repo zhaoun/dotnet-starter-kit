@@ -82,6 +82,75 @@ public sealed class AiChatHistoryProviderTests
     }
 
     [Fact]
+    public async Task ProvideChatHistoryAsync_Should_Restore_Reasoning_On_A_Tool_Call_Already_In_The_Request()
+    {
+        await using AiDbContext db = _harness.CreateContext();
+        var conversation = AiConversation.Create("t", Guid.CreateVersion7());
+        conversation.AddToolMessage(
+            AiMessageRole.Tool, "write_file(path=a.txt)", "write_file", "call-1",
+            """{"kind":"toolCall","arguments":{"path":"a.txt"},"reasoning":"because the user asked"}""");
+        db.AiConversations.Add(conversation);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        AiAgentSessionContext context = new() { ConversationId = conversation.Id };
+        var provider = new AiChatHistoryProvider(
+            db, Options.Create(new AiOptions()), context, Writer(db));
+        ChatMessage request = new(ChatRole.Assistant,
+            [new FunctionCallContent("call-1", "write_file", new Dictionary<string, object?> { ["path"] = "a.txt" })]);
+
+        List<ChatMessage> history = [.. await provider.InvokingAsync(
+            new ChatHistoryProvider.InvokingContext(Agent(), await SessionAsync(), [request]), CancellationToken.None)];
+
+        request.Contents[0].ShouldBeOfType<TextReasoningContent>().Text.ShouldBe("because the user asked");
+        history.SelectMany(m => m.Contents).OfType<FunctionCallContent>()
+            .Single().CallId.ShouldBe("call-1");
+    }
+
+    [Fact]
+    public async Task ProvideChatHistoryAsync_Should_Drop_A_Leading_Partial_Tool_Group()
+    {
+        await using AiDbContext db = _harness.CreateContext();
+        var conversation = AiConversation.Create("t", Guid.CreateVersion7());
+        conversation.AddMessage(AiMessageRole.User, "old question");
+        conversation.AddToolMessage(
+            AiMessageRole.Tool, "first(a)", "first", "call-1",
+            """{"kind":"toolCall","arguments":{"value":"a"}}""");
+        conversation.AddToolMessage(
+            AiMessageRole.Tool, "second(b)", "second", "call-2",
+            """{"kind":"toolCall","arguments":{"value":"b"}}""");
+        conversation.AddToolMessage(
+            AiMessageRole.Tool, "first result", "first", "call-1",
+            """{"kind":"toolResult","result":"first result"}""");
+        conversation.AddToolMessage(
+            AiMessageRole.Tool, "second result", "second", "call-2",
+            """{"kind":"toolResult","result":"second result"}""");
+        conversation.AddToolMessage(
+            AiMessageRole.Tool, "third(c)", "third", "call-3",
+            """{"kind":"toolCall","arguments":{"value":"c"}}""");
+        conversation.AddToolMessage(
+            AiMessageRole.Tool, "third result", "third", "call-3",
+            """{"kind":"toolResult","result":"third result"}""");
+        conversation.AddMessage(AiMessageRole.User, "new question");
+        db.AiConversations.Add(conversation);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        AiAgentSessionContext context = new() { ConversationId = conversation.Id };
+        var provider = new AiChatHistoryProvider(
+            db, Options.Create(new AiOptions { HistoryMessageLimit = 6 }), context, Writer(db));
+
+        List<ChatMessage> history = [.. await provider.InvokingAsync(
+            new ChatHistoryProvider.InvokingContext(Agent(), await SessionAsync(), []), CancellationToken.None)];
+
+        history.Select(m => m.Text).Where(text => !string.IsNullOrEmpty(text)).ShouldBe(["new question"]);
+        history.SelectMany(m => m.Contents).OfType<FunctionCallContent>()
+            .Single().CallId.ShouldBe("call-3");
+        history.SelectMany(m => m.Contents).OfType<FunctionResultContent>()
+            .Single().CallId.ShouldBe("call-3");
+    }
+
+    [Fact]
     public async Task ProvideChatHistoryAsync_Should_Skip_Rows_The_Request_Already_Carries()
     {
         // The accounting agent persists the question before the run, so replaying it would send it

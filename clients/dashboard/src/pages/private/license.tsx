@@ -1,16 +1,10 @@
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getLicenseStatus, importLicense } from "@/api/license";
 
-/**
- * Private-edition Licence page: read the entitlement, hand the vendor the deployment id, install the
- * signed document they return.
- *
- * Copy is inline English (see the note in `pages/private/overview.tsx` for why the i18n pass is a separate
- * change). The important UI rule mirrors the server: nothing on this page may imply that data becomes
- * unreachable — an expired licence narrows writes, and this is where the operator fixes it.
- */
 export function LicensePage() {
+  const { t } = useTranslation("system");
   const queryClient = useQueryClient();
   const status = useQuery({ queryKey: ["license", "status"], queryFn: getLicenseStatus });
   const [documentText, setDocumentText] = useState("");
@@ -22,12 +16,12 @@ export function LicensePage() {
       queryClient.setQueryData(["license", "status"], next);
       setNotice(
         next.state === "Valid" || next.state === "NotYetValid" || next.state === "HardExpired"
-          ? "Document accepted."
-          : `Document refused (${next.state}: ${next.reason}); the installed licence is unchanged.`,
+          ? t("private.license.accepted")
+          : t("private.license.refused", { state: next.state, reason: next.reason }),
       );
       setDocumentText("");
     },
-    onError: (error: Error) => setNotice(`Import failed: ${error.message}`),
+    onError: (error: Error) => setNotice(t("private.license.importFailed", { message: error.message })),
   });
 
   const data = status.data;
@@ -35,14 +29,12 @@ export function LicensePage() {
   return (
     <div className="space-y-6">
       <header className="space-y-1">
-        <h1 className="text-2xl font-semibold">Licence</h1>
-        <p className="text-sm opacity-70">
-          Verified offline against a public key built into this build. Nothing here contacts the vendor.
-        </p>
+        <h1 className="text-2xl font-semibold">{t("private.license.title")}</h1>
+        <p className="text-sm opacity-70">{t("private.license.description")}</p>
       </header>
 
       <section className="rounded-xl border bg-card p-4">
-        <div className="text-xs uppercase tracking-wide opacity-60">Deployment id</div>
+        <div className="text-xs uppercase tracking-wide opacity-60">{t("private.license.deploymentId")}</div>
         <div className="mt-1 flex items-center gap-2">
           <code className="select-all text-sm">{data?.deploymentId ?? "…"}</code>
           <button
@@ -50,37 +42,33 @@ export function LicensePage() {
             className="text-xs underline"
             onClick={() => void navigator.clipboard?.writeText(data?.deploymentId ?? "")}
           >
-            Copy
+            {t("private.license.copy")}
           </button>
         </div>
-        <p className="mt-2 text-xs opacity-70">
-          Send this value with your licence request. Documents are signed for one deployment id and refuse
-          to install anywhere else.
-        </p>
+        <p className="mt-2 text-xs opacity-70">{t("private.license.deploymentHelp")}</p>
       </section>
 
       <section className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <Field label="State" value={data ? `${data.state} (${data.reason})` : "…"} warn={data?.isBlocked} />
-        <Field label="Edition" value={data?.edition ?? "—"} />
-        <Field label="Seats" value={data ? String(data.seats) : "—"} />
-        <Field label="Modules" value={data?.modules.join(", ") || "—"} />
-        <Field label="Support until" value={format(data?.supportEndsUtc)} warn={data?.hasSupportExpired} />
-        <Field label="Updates until" value={format(data?.updatesEndsUtc)} warn={data?.hasUpdatesExpired} />
-        <Field label="Hard stop" value={format(data?.hardExpiresUtc)} warn={data?.isReadOnly} />
-        <Field label="Signing key" value={data?.keyId ?? "—"} />
-        <Field label="Checked" value={format(data?.checkedAtUtc)} />
+        <Field label={t("private.license.state")} value={data ? `${data.state} (${data.reason})` : "…"} warn={data?.isBlocked} />
+        <Field label={t("private.license.edition")} value={data?.edition ?? "—"} />
+        <Field label={t("private.license.seats")} value={data ? String(data.seats) : "—"} />
+        <Field label={t("private.license.modules")} value={data?.modules.join(", ") || "—"} />
+        <Field label={t("private.license.supportUntil")} value={format(data?.supportEndsUtc)} warn={data?.hasSupportExpired} />
+        <Field label={t("private.license.updatesUntil")} value={format(data?.updatesEndsUtc)} warn={data?.hasUpdatesExpired} />
+        <Field label={t("private.license.hardStop")} value={format(data?.hardExpiresUtc)} warn={data?.isReadOnly} />
+        <Field label={t("private.license.signingKey")} value={data?.keyId ?? "—"} />
+        <Field label={t("private.license.checked")} value={format(data?.checkedAtUtc)} />
       </section>
 
       {data?.isReadOnly ? (
         <p className="rounded-lg border border-amber-400/40 bg-amber-500/10 p-3 text-sm">
-          Read-only: writes are refused, your data stays readable and exportable. Importing a renewed
-          document restores writing immediately — no restart, no reinstallation.
+          {t("private.license.readOnly")}
         </p>
       ) : null}
 
       <section className="space-y-2">
         <label className="text-sm font-medium" htmlFor="licence-document">
-          Signed licence document
+          {t("private.license.document")}
         </label>
         <textarea
           id="licence-document"
@@ -96,7 +84,7 @@ export function LicensePage() {
             disabled={!documentText.trim() || import_.isPending}
             onClick={() => import_.mutate(documentText)}
           >
-            {import_.isPending ? "Verifying…" : "Install licence"}
+            {import_.isPending ? t("private.license.verifying") : t("private.license.install")}
           </button>
           {notice ? <span className="text-xs opacity-80">{notice}</span> : null}
         </div>
@@ -114,7 +102,7 @@ function Field({ label, value, warn }: { label: string; value: string; warn?: bo
   );
 }
 
-function format(value?: string | null): string {
+function format(value?: string | null) {
   if (!value) return "—";
   const parsed = new Date(value);
   return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleDateString();

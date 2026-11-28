@@ -22,6 +22,7 @@ internal static class AiMappings
         conversation.UpdatedAtUtc,
         messageCount,
         conversation.ModelId,
+        conversation.ApprovalMode,
         fileToolsEnabled,
         sandboxStatus);
 

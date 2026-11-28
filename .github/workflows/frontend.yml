@@ -69,6 +69,10 @@ jobs:
       - name: Build
         run: npm run build
 
+      - name: Build private dashboard
+        if: matrix.app == 'dashboard'
+        run: npm run build:private
+
   e2e:
     name: E2E (${{ matrix.app }})
     needs: changes
@@ -102,6 +106,10 @@ jobs:
       # API calls via page.route(), so no backend is required.
       - name: Run Playwright tests
         run: npm run test:e2e
+
+      - name: Run private dashboard Playwright tests
+        if: matrix.app == 'dashboard'
+        run: npm run test:e2e:private
 
       - name: Upload Playwright report
         uses: actions/upload-artifact@v7

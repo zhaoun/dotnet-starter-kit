@@ -16,8 +16,8 @@ type Catalog = Record<string, string>;
  *     runtime would not help — the full JSON would still be in the bundle — so the variants are separate
  *     files generated from the originals, and `scripts/check-private-bundle.mjs` asserts the result.
  *   * `subscription` is absent entirely: its screens and endpoints are not in this edition.
- *   * `overview` is absent: the private landing page (`pages/private/overview.tsx`) renders its own copy
- *     and calls no `t()`, so loading the SaaS overview catalog would ship 25 billing strings for nothing.
+ *   * `overview` is absent: the private landing page uses the billing-free `system` catalog, so loading
+ *     the SaaS overview catalog would ship billing strings for nothing.
  *
  * `auth` and `notifications` are unchanged — nothing in them is edition-specific.
  */
@@ -41,4 +41,5 @@ export const lazyCatalogs = {
   health: () => import("@/locales/en-US/health.json"),
   // Modules.Ai is Core plane: the assistant ships in both editions, so its catalog is not stripped.
   ai: () => import("@/locales/en-US/ai.json"),
+  extensions: () => import("@/locales/en-US/extensions.json"),
 } satisfies Record<string, () => Promise<{ default: Catalog }>>;

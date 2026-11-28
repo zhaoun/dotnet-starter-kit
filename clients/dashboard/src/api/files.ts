@@ -36,10 +36,45 @@ export type FileAssetDto = {
   createdByUserId: string;
   deletedOnUtc?: string | null;
   deletedBy?: string | null;
+  currentRevisionId?: string | null;
+  currentVersionNumber?: number | null;
+};
+
+export const FileRevisionStatus = {
+  PendingUpload: "PendingUpload",
+  Available: "Available",
+  Quarantined: "Quarantined",
+  Failed: "Failed",
+} as const;
+export type FileRevisionStatusValue = (typeof FileRevisionStatus)[keyof typeof FileRevisionStatus];
+
+export const FileRevisionSource = {
+  InitialUpload: "InitialUpload",
+  Replacement: "Replacement",
+  Restore: "Restore",
+} as const;
+export type FileRevisionSourceValue = (typeof FileRevisionSource)[keyof typeof FileRevisionSource];
+
+export type FileRevisionDto = {
+  id: string;
+  fileAssetId: string;
+  versionNumber: number;
+  originalFileName: string;
+  contentType: string;
+  sizeBytes: number;
+  status: FileRevisionStatusValue;
+  scanStatus: number;
+  source: FileRevisionSourceValue;
+  restoredFromRevisionId?: string | null;
+  note?: string | null;
+  createdByUserId: string;
+  createdAtUtc: string;
+  isCurrent: boolean;
 };
 
 export type PresignedUploadResponse = {
   fileAssetId: string;
+  revisionId?: string;
   uploadUrl: string;
   requiredHeaders: Record<string, string>;
   expiresAt: string;
@@ -60,17 +95,99 @@ export type RequestUploadUrlInput = {
   category: string;
 };
 
-export function requestUploadUrl(input: RequestUploadUrlInput): Promise<PresignedUploadResponse> {
+export type RequestRevisionUploadUrlInput = {
+  fileName: string;
+  contentType: string;
+  sizeBytes: number;
+  category: string;
+  note?: string;
+};
+
+function idempotencyHeaders(idempotencyKey?: string): Record<string, string> | undefined {
+  return idempotencyKey ? { "Idempotency-Key": idempotencyKey } : undefined;
+}
+
+export function requestUploadUrl(
+  input: RequestUploadUrlInput,
+  idempotencyKey?: string,
+): Promise<PresignedUploadResponse> {
   return apiFetch<PresignedUploadResponse>("/api/v1/files/upload-url", {
     method: "POST",
+    headers: idempotencyHeaders(idempotencyKey),
     body: JSON.stringify(input),
   });
 }
 
-export function finalizeUpload(fileAssetId: string): Promise<FileAssetDto> {
+export function finalizeUpload(
+  fileAssetId: string,
+  idempotencyKey?: string,
+): Promise<FileAssetDto> {
   return apiFetch<FileAssetDto>(
     `/api/v1/files/${encodeURIComponent(fileAssetId)}/finalize`,
-    { method: "POST" },
+    { method: "POST", headers: idempotencyHeaders(idempotencyKey) },
+  );
+}
+
+export function requestRevisionUploadUrl(
+  fileAssetId: string,
+  input: RequestRevisionUploadUrlInput,
+  idempotencyKey?: string,
+): Promise<PresignedUploadResponse> {
+  return apiFetch<PresignedUploadResponse>(
+    `/api/v1/files/${encodeURIComponent(fileAssetId)}/revisions/upload-url`,
+    {
+      method: "POST",
+      headers: idempotencyHeaders(idempotencyKey),
+      body: JSON.stringify(input),
+    },
+  );
+}
+
+export function finalizeRevisionUpload(
+  fileAssetId: string,
+  revisionId: string,
+  idempotencyKey?: string,
+): Promise<FileAssetDto> {
+  return apiFetch<FileAssetDto>(
+    `/api/v1/files/${encodeURIComponent(fileAssetId)}/revisions/${encodeURIComponent(revisionId)}/finalize`,
+    { method: "POST", headers: idempotencyHeaders(idempotencyKey) },
+  );
+}
+
+export function listFileRevisions(
+  fileAssetId: string,
+  pageNumber = 1,
+  pageSize = 20,
+): Promise<PagedResponse<FileRevisionDto>> {
+  return apiFetch<PagedResponse<FileRevisionDto>>(
+    `/api/v1/files/${encodeURIComponent(fileAssetId)}/revisions?pageNumber=${pageNumber}&pageSize=${pageSize}`,
+  );
+}
+
+export function getFileRevisionDownloadUrl(
+  fileAssetId: string,
+  revisionId: string,
+  options: { inline?: boolean } = {},
+): Promise<PresignedDownloadResponse> {
+  const qs = options.inline ? "?inline=true" : "";
+  return apiFetch<PresignedDownloadResponse>(
+    `/api/v1/files/${encodeURIComponent(fileAssetId)}/revisions/${encodeURIComponent(revisionId)}/url${qs}`,
+  );
+}
+
+export function restoreFileRevision(
+  fileAssetId: string,
+  revisionId: string,
+  note: string | undefined,
+  idempotencyKey: string,
+): Promise<FileAssetDto> {
+  return apiFetch<FileAssetDto>(
+    `/api/v1/files/${encodeURIComponent(fileAssetId)}/revisions/${encodeURIComponent(revisionId)}/restore`,
+    {
+      method: "POST",
+      headers: idempotencyHeaders(idempotencyKey),
+      body: JSON.stringify({ note }),
+    },
   );
 }
 

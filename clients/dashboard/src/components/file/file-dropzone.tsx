@@ -159,7 +159,6 @@ export function FileDropzone({ options, onUploaded, disabled, accept, className 
             onClick={(e) => {
               e.stopPropagation();
               cancel();
-              reset();
             }}
           >
             {t("dropzone.cancel")}

@@ -67,16 +67,28 @@ public sealed class AiSandboxLeaseTests
     }
 
     [Fact]
-    public void Attach_Should_Refuse_A_Released_Lease()
+    public void Attach_Should_Reacquire_A_Released_Lease_Without_Losing_Its_Row()
     {
-        // The row survives so re-acquiring is an update, but a released lease must not silently take
-        // a sandbox back — that would hide a double-release.
         AiSandboxLease lease = AiSandboxLease.Start(
             Guid.CreateVersion7(), "agsx", "sbx-1", "sandbox.test", Now, Lifetime, IdleGrace);
         lease.Release(Now.AddMinutes(1));
 
-        Should.Throw<InvalidOperationException>(
-            () => lease.Attach("agsx", "sbx-2", "sandbox.test", Now.AddMinutes(2), Lifetime, IdleGrace));
+        lease.Attach("agsx", "sbx-2", "sandbox.test", Now.AddMinutes(2), Lifetime, IdleGrace);
+
+        lease.Status.ShouldBe(AiLeaseStatus.Active);
+        lease.SandboxId.ShouldBe("sbx-2");
+    }
+
+    [Fact]
+    public void BeginRelease_Should_Retain_The_Sandbox_Id_Until_The_Vendor_Confirms_Stop()
+    {
+        AiSandboxLease lease = AiSandboxLease.Start(
+            Guid.CreateVersion7(), "agsx", "sbx-1", "sandbox.test", Now, Lifetime, IdleGrace);
+
+        lease.BeginRelease(Now.AddMinutes(1));
+
+        lease.Status.ShouldBe(AiLeaseStatus.Releasing);
+        lease.SandboxId.ShouldBe("sbx-1");
     }
 
     [Fact]

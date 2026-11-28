@@ -75,9 +75,9 @@ public sealed class DoctorCommand : AsyncCommand
 
         if (!ok) return new(".NET SDK", CheckStatus.Fail, "Not found. Install from https://dotnet.microsoft.com");
 
-        bool supported = version.StartsWith("10.", StringComparison.Ordinal);
+        bool supported = version.StartsWith("11.", StringComparison.Ordinal);
         return new(".NET SDK", supported ? CheckStatus.Pass : CheckStatus.Fail,
-            supported ? $"v{version}" : $"v{version} (requires .NET 10+)");
+            supported ? $"v{version}" : $"v{version} (requires .NET 11+)");
     }
 
     private static async Task<DoctorCheck> CheckGitAsync(CancellationToken cancellationToken)

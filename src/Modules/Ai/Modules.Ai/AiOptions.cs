@@ -74,7 +74,7 @@ public sealed class AiOptions : IValidatableObject
     public int TimeoutSeconds { get; set; } = 120;
 
     /// <summary>Platform agent iteration cap, fed to the harness's per-request function-invocation limit.</summary>
-    public int MaxIterations { get; set; } = 8;
+    public int MaxIterations { get; set; } = Contracts.RuntimeSettings.AiRuntimeSettingsLimits.DefaultIterations;
 
     /// <summary>
     /// Platform default catalog model id. When non-empty it must be a key in <see cref="Models"/>.
@@ -104,6 +104,9 @@ public sealed class AiOptions : IValidatableObject
     /// </summary>
     public AiSandboxOptions Sandbox { get; set; } = new();
 
+    /// <summary>Built-in AI extension packs. Individual packs are enabled or disabled by the operator.</summary>
+    public AiExtensionOptions Extensions { get; set; } = new();
+
     /// <inheritdoc />
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
@@ -119,10 +122,12 @@ public sealed class AiOptions : IValidatableObject
                 $"{SectionName}:TimeoutSeconds must be greater than 0.", [nameof(TimeoutSeconds)]);
         }
 
-        if (MaxIterations <= 0)
+        if (MaxIterations < Contracts.RuntimeSettings.AiRuntimeSettingsLimits.MinimumIterations
+            || MaxIterations > Contracts.RuntimeSettings.AiRuntimeSettingsLimits.MaximumIterations)
         {
             yield return new ValidationResult(
-                $"{SectionName}:MaxIterations must be greater than 0.", [nameof(MaxIterations)]);
+                $"{SectionName}:MaxIterations must be between {Contracts.RuntimeSettings.AiRuntimeSettingsLimits.MinimumIterations} and {Contracts.RuntimeSettings.AiRuntimeSettingsLimits.MaximumIterations}.",
+                [nameof(MaxIterations)]);
         }
 
         // Fail at startup rather than at request time: FixedWindowRateLimiterOptions rejects a
@@ -305,11 +310,46 @@ public sealed class AiOptions : IValidatableObject
                 [$"{nameof(Sandbox)}.{nameof(AiSandboxOptions.ApiUrl)}"]);
         }
 
+        if (sandbox.SandboxTimeoutSeconds is < 300 or > 86400)
+        {
+            yield return new ValidationResult(
+                $"{path}:SandboxTimeoutSeconds must be between 300 and 86400 seconds for the configured sandbox template.",
+                [$"{nameof(Sandbox)}.{nameof(AiSandboxOptions.SandboxTimeoutSeconds)}"]);
+        }
+
+        if (sandbox.IdleGraceSeconds <= 0)
+        {
+            yield return new ValidationResult(
+                $"{path}:IdleGraceSeconds must be greater than 0.",
+                [$"{nameof(Sandbox)}.{nameof(AiSandboxOptions.IdleGraceSeconds)}"]);
+        }
+
+        if (sandbox.IdleGraceSeconds >= sandbox.SandboxTimeoutSeconds)
+        {
+            yield return new ValidationResult(
+                $"{path}:IdleGraceSeconds must be shorter than SandboxTimeoutSeconds.",
+                [$"{nameof(Sandbox)}.{nameof(AiSandboxOptions.IdleGraceSeconds)}"]);
+        }
+
+        if (sandbox.SuspendRetentionSeconds <= 0)
+        {
+            yield return new ValidationResult(
+                $"{path}:SuspendRetentionSeconds must be greater than 0.",
+                [$"{nameof(Sandbox)}.{nameof(AiSandboxOptions.SuspendRetentionSeconds)}"]);
+        }
+
         if (sandbox.CommandTimeoutSeconds <= 0)
         {
             yield return new ValidationResult(
                 $"{path}:CommandTimeoutSeconds must be greater than 0.",
                 [$"{nameof(Sandbox)}.{nameof(AiSandboxOptions.CommandTimeoutSeconds)}"]);
+        }
+
+        if (sandbox.FileTransferTimeoutSeconds <= 0)
+        {
+            yield return new ValidationResult(
+                $"{path}:FileTransferTimeoutSeconds must be greater than 0.",
+                [$"{nameof(Sandbox)}.{nameof(AiSandboxOptions.FileTransferTimeoutSeconds)}"]);
         }
     }
 
@@ -473,6 +513,10 @@ public sealed class AiSandboxCapabilityOptions
 
     public AiSandboxSupport? Persistent { get; set; }
 
+    public AiSandboxSupport? Inventory { get; set; }
+
+    public AiSandboxSupport? Quota { get; set; }
+
     /// <summary>Account ceiling on concurrent sandboxes. Null means the vendor has not published one.</summary>
     public long? MaxConcurrentInstances { get; set; }
 
@@ -490,6 +534,12 @@ public sealed class AiSandboxCapabilityOptions
 /// Deployment-level, not per-tenant: the operator supplies one sandbox account and tenant isolation is
 /// carried by the workspace prefix and the lease, never by separate credentials.
 /// </summary>
+public sealed class AiExtensionOptions
+{
+    /// <summary>Global kill switch for all built-in extension packs.</summary>
+    public bool Enabled { get; set; } = true;
+}
+
 public sealed class AiSandboxOptions
 {
     /// <summary>Tencent Agent Sandbox (E2B-compatible).</summary>
@@ -542,23 +592,31 @@ public sealed class AiSandboxOptions
     public string? Template { get; set; }
 
     /// <summary>
+    /// Allows operators to create or update sandbox tools with public outbound networking.
+    /// Disabled by default because model-generated scripts must not be able to exfiltrate files.
+    /// </summary>
+    public bool AllowPublicNetwork { get; set; }
+
+    /// <summary>
     /// When true the host refuses to start without a sandbox. The private edition ships this on: an
     /// on-prem deployment sold with file handling must fail at deploy time, not silently lack the tools.
     /// </summary>
     public bool Required { get; set; }
 
     /// <summary>
-    /// How long a sandbox lives without renewal. This is the safety net for when our renewal job is
-    /// down, not the idle policy — so it must sit well above the renewal interval (5 minutes) or a
-    /// sandbox in use dies mid-task. Idle behaviour is <see cref="IdleGraceSeconds"/>.
+    /// How long a sandbox lives without renewal. Renewal and reaping run every minute, so this is
+    /// the safety net for a stopped job rather than the normal idle policy.
     /// </summary>
-    public int SandboxTimeoutSeconds { get; set; } = 1800;
+    public int SandboxTimeoutSeconds { get; set; } = 300;
 
     /// <summary>
     /// Ceiling on one command inside the sandbox. A runaway script must not hold a turn open, and the
     /// model's own timeout does not bound this hop.
     /// </summary>
     public int CommandTimeoutSeconds { get; set; } = 120;
+
+    /// <summary>Ceiling on one streamed file transfer between object storage and the sandbox.</summary>
+    public int FileTransferTimeoutSeconds { get; set; } = 120;
 
     /// <summary>
     /// The writable directory the tools work in. Measured, not assumed: AGSX's root filesystem is
@@ -574,7 +632,7 @@ public sealed class AiSandboxOptions
     /// shorter than <see cref="SandboxTimeoutSeconds"/> so an idle conversation is parked on purpose
     /// rather than by accident when a safety net happens to expire.
     /// </summary>
-    public int IdleGraceSeconds { get; set; } = 900;
+    public int IdleGraceSeconds { get; set; } = 60;
 
     /// <summary>
     /// How long a parked sandbox keeps its workspace. Longer than <see cref="IdleGraceSeconds"/> on
@@ -583,7 +641,7 @@ public sealed class AiSandboxOptions
     /// ceiling nothing else bounds a forgotten pause — and paused-slot pressure releases the oldest
     /// parked lease earlier than this.
     /// </summary>
-    public int SuspendRetentionSeconds { get; set; } = 14400;
+    public int SuspendRetentionSeconds { get; set; } = 300;
 
     /// <summary>
     /// Capability overrides. Leave unset to take what is known about <see cref="Backend"/>; set a
@@ -603,8 +661,18 @@ public sealed class AiSandboxOptions
     /// <c>api.{Domain}</c> form is used. That derivation is AGSX's convention, not a standard — which
     /// is exactly why the explicit value exists.
     /// </summary>
-    public string ControlPlaneBase =>
-        !string.IsNullOrWhiteSpace(ApiUrl) ? ApiUrl.Trim() : $"https://api.{Domain!.Trim()}";
+    public string ControlPlaneBase
+    {
+        get
+        {
+            if (!string.IsNullOrWhiteSpace(ApiUrl))
+            {
+                return ApiUrl.Trim();
+            }
+
+            return string.IsNullOrWhiteSpace(Domain) ? string.Empty : $"https://api.{Domain.Trim()}";
+        }
+    }
 
     /// <summary>
     /// Whether the backend can suspend a sandbox and resume it later. True only for an explicit
@@ -624,6 +692,8 @@ public sealed class AiSandboxOptions
             Snapshot = overrides.Snapshot ?? known.Snapshot,
             StorageMounts = overrides.StorageMounts ?? known.StorageMounts,
             Persistent = overrides.Persistent ?? known.Persistent,
+            Inventory = overrides.Inventory ?? known.Inventory,
+            Quota = overrides.Quota ?? known.Quota,
             MaxConcurrentInstances = overrides.MaxConcurrentInstances ?? known.MaxConcurrentInstances,
             MaxTimeoutSeconds = overrides.MaxTimeoutSeconds ?? known.MaxTimeoutSeconds,
         };

@@ -32,7 +32,7 @@ public interface IAiSandboxLifecycle
 {
     /// <summary>Start a sandbox from <paramref name="templateName"/> and return its handle.</summary>
     Task<AiSandboxHandle> StartAsync(
-        string templateName, TimeSpan lifetime, CancellationToken cancellationToken = default);
+        string templateName, TimeSpan lifetime, string clientToken, CancellationToken cancellationToken = default);
 
     /// <summary>Extend a sandbox's lifetime. The vendor's renewal ceiling still applies.</summary>
     Task RenewAsync(

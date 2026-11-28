@@ -28,7 +28,6 @@ public sealed class RequestUploadUrlCommandHandler(
     public async ValueTask<PresignedUploadResponse> Handle(RequestUploadUrlCommand cmd, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(cmd);
-
         var tenantId = currentUser.GetTenant() ?? throw new UnauthorizedException("invalid tenant")
             .Localized("Error.InvalidTenant");
         var userId = currentUser.GetUserId();
@@ -37,34 +36,28 @@ public sealed class RequestUploadUrlCommandHandler(
             throw new UnauthorizedException("no current user").Localized("Error.NoCurrentUser");
         }
 
-        // Category lookup + extension/size validation.
         if (!options.Value.Categories.TryGetValue(cmd.Category, out var category))
         {
             throw new CustomException($"Unknown category '{cmd.Category}'.", (IEnumerable<string>?)null, HttpStatusCode.BadRequest)
                 .Localized<FilesResources>("Files.UnknownCategory", cmd.Category);
         }
-
         var extension = Path.GetExtension(cmd.FileName);
         if (string.IsNullOrWhiteSpace(extension) ||
             !category.AllowedExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase))
         {
             throw new CustomException(
                 $"Extension '{extension}' not allowed for category '{cmd.Category}'.",
-                (IEnumerable<string>?)null,
-                HttpStatusCode.BadRequest)
+                (IEnumerable<string>?)null, HttpStatusCode.BadRequest)
                 .Localized<FilesResources>("Files.ExtensionNotAllowed", extension, cmd.Category);
         }
-
         if (cmd.SizeBytes > category.MaxBytes)
         {
             throw new CustomException(
                 $"File exceeds max size of {category.MaxBytes} bytes for category '{cmd.Category}'.",
-                (IEnumerable<string>?)null,
-                HttpStatusCode.BadRequest)
+                (IEnumerable<string>?)null, HttpStatusCode.BadRequest)
                 .Localized<FilesResources>("Files.FileExceedsMaxSize", category.MaxBytes, cmd.Category);
         }
 
-        // Authorization: policy must exist and allow the attach.
         var policy = policies.Resolve(cmd.OwnerType)
             ?? throw new ForbiddenException($"No file access policy registered for owner type '{cmd.OwnerType}'.")
                 .Localized<FilesResources>("Files.NoPolicyForOwnerType", cmd.OwnerType);
@@ -74,39 +67,46 @@ public sealed class RequestUploadUrlCommandHandler(
                 .Localized<FilesResources>("Files.NotAllowedToAttach");
         }
 
-        // Quota pre-check (no debit yet — debit happens on finalize with actual bytes).
-        var quotaCheck = await quotas.CheckAsync(tenantId, QuotaResource.StorageBytes, cmd.SizeBytes, cancellationToken).ConfigureAwait(false);
-        if (!quotaCheck.Allowed)
+        var quota = await quotas.CheckAndRecordAsync(
+            tenantId, QuotaResource.StorageBytes, cmd.SizeBytes, cancellationToken).ConfigureAwait(false);
+        if (!quota.Allowed)
         {
             throw new CustomException(
-                $"Storage quota exceeded ({quotaCheck.CurrentUsage}/{quotaCheck.Limit} bytes).",
-                (IEnumerable<string>?)null,
-                (HttpStatusCode)507)
-                .Localized<FilesResources>("Files.StorageQuotaExceeded", quotaCheck.CurrentUsage, quotaCheck.Limit);
+                $"Storage quota exceeded ({quota.CurrentUsage}/{quota.Limit} bytes).",
+                (IEnumerable<string>?)null, (HttpStatusCode)507)
+                .Localized<FilesResources>("Files.StorageQuotaExceeded", quota.CurrentUsage, quota.Limit);
         }
 
-        // Generate id + storage key + presigned URL.
         var id = Guid.CreateVersion7();
-        var storageKey = StorageKeyBuilder.Build(tenantId, cmd.OwnerType, id, cmd.FileName, DateTimeOffset.UtcNow, cmd.Visibility);
-        var ttl = TimeSpan.FromMinutes(options.Value.UploadUrlTtlMinutes);
-        var presigned = await storage.GenerateUploadUrlAsync(storageKey, cmd.ContentType, category.MaxBytes, ttl, cancellationToken).ConfigureAwait(false);
-
-        var asset = FileAsset.CreatePending(
-            id: id,
-            ownerType: cmd.OwnerType,
-            ownerId: cmd.OwnerId,
-            originalFileName: cmd.FileName,
-            sanitizedFileName: StorageKeyBuilder.Sanitize(cmd.FileName),
-            contentType: cmd.ContentType,
-            declaredSizeBytes: cmd.SizeBytes,
-            storageKey: storageKey,
-            visibility: cmd.Visibility,
-            createdByUserId: userId.ToString(),
-            uploadDeadline: DateTimeOffset.UtcNow.Add(ttl));
-
-        db.FileAssets.Add(asset);
-        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-
-        return new PresignedUploadResponse(asset.Id, presigned.Url, presigned.RequiredHeaders, presigned.ExpiresAt);
+        var revisionId = Guid.CreateVersion7();
+        var now = DateTimeOffset.UtcNow;
+        var finalKey = StorageKeyBuilder.BuildFinal(
+            tenantId, cmd.OwnerType, id, revisionId, cmd.FileName, now, cmd.Visibility);
+        var stagingKey = StorageKeyBuilder.BuildStaging(
+            tenantId, cmd.OwnerType, id, revisionId, cmd.FileName, now, cmd.Visibility);
+        try
+        {
+            var ttl = TimeSpan.FromMinutes(options.Value.UploadUrlTtlMinutes);
+            var presigned = await storage.GenerateUploadUrlAsync(
+                stagingKey, cmd.ContentType, category.MaxBytes, ttl, cancellationToken).ConfigureAwait(false);
+            var deadline = now.Add(ttl);
+            var asset = FileAsset.CreatePending(
+                id, cmd.OwnerType, cmd.OwnerId, cmd.FileName, StorageKeyBuilder.Sanitize(cmd.FileName),
+                cmd.ContentType, cmd.SizeBytes, finalKey, cmd.Visibility, userId.ToString(), deadline);
+            var revision = FileRevision.CreatePending(
+                revisionId, id, cmd.FileName, cmd.ContentType, cmd.SizeBytes, stagingKey,
+                FileRevisionSource.InitialUpload, userId.ToString(), deadline, cmd.SizeBytes);
+            asset.AddRevision(revision);
+            db.FileAssets.Add(asset);
+            db.FileRevisions.Add(revision);
+            await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            return new PresignedUploadResponse(asset.Id, presigned.Url, presigned.RequiredHeaders, presigned.ExpiresAt, revision.Id);
+        }
+        catch
+        {
+            await quotas.RecordAsync(tenantId, QuotaResource.StorageBytes, -cmd.SizeBytes, CancellationToken.None)
+                .ConfigureAwait(false);
+            throw;
+        }
     }
 }

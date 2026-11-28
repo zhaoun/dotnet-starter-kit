@@ -9,7 +9,6 @@ namespace FSH.Modules.Ai.Services;
 /// <param name="ApiKey">Plaintext provider key, already unprotected if it came from ciphertext.</param>
 /// <param name="ChatModel">Chat model id.</param>
 /// <param name="TimeoutSeconds">Per-request provider timeout.</param>
-/// <param name="MaxIterations">Agent iteration cap, fed to the harness's per-request invocation limit.</param>
 /// <param name="EndpointHash">
 /// SHA-256 hex of <paramref name="Endpoint"/>. Stored on a conversation so a later resume can prove the
 /// provider has not changed underneath a serialized session — a hash, so the URL is not duplicated into
@@ -20,5 +19,4 @@ internal sealed record AiResolvedProvider(
     string ApiKey,
     string ChatModel,
     int TimeoutSeconds,
-    int MaxIterations,
     string EndpointHash);

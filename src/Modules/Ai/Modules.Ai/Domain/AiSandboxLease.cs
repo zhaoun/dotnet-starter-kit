@@ -25,6 +25,9 @@ public enum AiLeaseStatus
 
     /// <summary>The caller let it go, or the reaper cleaned it up. Terminal.</summary>
     Released = 4,
+
+    /// <summary>The vendor stop is in progress or awaiting retry. The sandbox id is retained.</summary>
+    Releasing = 5,
 }
 
 /// <summary>
@@ -95,6 +98,25 @@ public sealed class AiSandboxLease : BaseEntity<Guid>
 
     private AiSandboxLease() { }
 
+    public static AiSandboxLease CreatePending(Guid conversationId, string backend, DateTime now)
+    {
+        if (conversationId == Guid.Empty)
+        {
+            throw new ArgumentException("A lease needs a conversation.", nameof(conversationId));
+        }
+
+        ArgumentException.ThrowIfNullOrWhiteSpace(backend);
+        return new AiSandboxLease
+        {
+            Id = Guid.CreateVersion7(),
+            ConversationId = conversationId,
+            Backend = backend,
+            Status = AiLeaseStatus.Pending,
+            CreatedAtUtc = now,
+            ExpiresAtUtc = now,
+        };
+    }
+
     public static AiSandboxLease Start(
         Guid conversationId,
         string backend,
@@ -141,11 +163,6 @@ public sealed class AiSandboxLease : BaseEntity<Guid>
         TimeSpan lifetime,
         TimeSpan idleGrace)
     {
-        if (Status is AiLeaseStatus.Released)
-        {
-            throw new InvalidOperationException("A released lease cannot take a sandbox.");
-        }
-
         ArgumentException.ThrowIfNullOrWhiteSpace(sandboxId);
         Backend = backend;
         SandboxId = sandboxId;
@@ -169,6 +186,22 @@ public sealed class AiSandboxLease : BaseEntity<Guid>
         ExpiresAtUtc = now.Add(lifetime);
         LastRenewedAtUtc = now;
         Version++;
+    }
+
+    public void BeginRelease(DateTime now)
+    {
+        if (Status is AiLeaseStatus.Released)
+        {
+            return;
+        }
+
+        if (Status is not AiLeaseStatus.Releasing)
+        {
+            Status = AiLeaseStatus.Releasing;
+            Version++;
+        }
+
+        ReleasedAtUtc = now;
     }
 
     /// <summary>The caller let it go. Terminal: the row stays so re-acquiring is an update.</summary>

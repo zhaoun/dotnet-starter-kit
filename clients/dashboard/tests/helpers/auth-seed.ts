@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { installShellMocks } from "./shell-mocks";
 
 /**
  * Seed an authenticated session on the page BEFORE React boots, so
@@ -78,6 +79,7 @@ export async function seedAuthedSession(page: Page, user: SeededUser) {
       tenantKey: TENANT_KEY,
     },
   );
+  await installShellMocks(page);
 }
 
 /** The original operator behind an impersonation session (the `act_*` claims). */
@@ -129,6 +131,7 @@ export async function seedImpersonationSession(
       tenantKey: TENANT_KEY,
     },
   );
+  await installShellMocks(page);
 }
 
 /**

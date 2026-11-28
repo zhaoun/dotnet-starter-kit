@@ -55,6 +55,8 @@
   "nav.audits": "Audit trail",
   "nav.sessions": "Sessions",
   "nav.trash": "Trash",
+  "nav.sandboxMonitoring": "Sandbox monitoring",
+  "nav.extensions": "Extensions",
   "backToSignIn": "Back to sign in",
   "relative.justNow": "just now",
   "relative.secondsAgo": "{{n}}s ago",

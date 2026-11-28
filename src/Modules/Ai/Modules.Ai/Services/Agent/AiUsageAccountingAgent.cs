@@ -80,7 +80,11 @@ internal sealed class AiUsageAccountingAgent(
             {
                 foreach (UsageContent content in update.Contents.OfType<UsageContent>())
                 {
-                    usage = Accumulate(usage, content.Details);
+                    if (content.Details is not null)
+                    {
+                        usage ??= new UsageDetails();
+                        usage.Add(content.Details);
+                    }
                 }
 
                 // Tool calls, results and approval requests only exist as stream contents — they are
@@ -111,24 +115,6 @@ internal sealed class AiUsageAccountingAgent(
 
             await RecordAsync(session, usage, produced, CancellationToken.None).ConfigureAwait(false);
         }
-    }
-
-    private static UsageDetails? Accumulate(UsageDetails? total, UsageDetails? next)
-    {
-        if (next is null)
-        {
-            return total;
-        }
-
-        if (total is null)
-        {
-            return next;
-        }
-
-        total.InputTokenCount = (total.InputTokenCount ?? 0) + (next.InputTokenCount ?? 0);
-        total.OutputTokenCount = (total.OutputTokenCount ?? 0) + (next.OutputTokenCount ?? 0);
-        total.CachedInputTokenCount = (total.CachedInputTokenCount ?? 0) + (next.CachedInputTokenCount ?? 0);
-        return total;
     }
 
     private async Task RecordAsync(

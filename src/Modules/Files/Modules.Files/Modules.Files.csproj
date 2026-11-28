@@ -14,6 +14,7 @@
 		<ProjectReference Include="..\..\..\BuildingBlocks\Web\Web.csproj" />
 		<ProjectReference Include="..\..\..\BuildingBlocks\Jobs\Jobs.csproj" />
 		<ProjectReference Include="..\Modules.Files.Contracts\Modules.Files.Contracts.csproj" />
+		<ProjectReference Include="..\..\Auditing\Modules.Auditing.Contracts\Modules.Auditing.Contracts.csproj" />
 	</ItemGroup>
 
 </Project>

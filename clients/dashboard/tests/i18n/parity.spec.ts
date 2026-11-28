@@ -29,7 +29,7 @@ const catalogFiles = (locale: string): string[] =>
     .sort();
 
 // One entry per shipped namespace. Add new namespaces here as each wave lands.
-const NAMESPACES = ["common", "auth", "settings", "identity", "overview", "subscription", "activity", "catalog", "tickets", "files", "audits", "commandPalette", "notifications", "system", "chat", "health", "ai"];
+const NAMESPACES = ["common", "auth", "settings", "identity", "overview", "subscription", "activity", "catalog", "tickets", "files", "audits", "commandPalette", "notifications", "system", "chat", "health", "ai", "extensions"];
 
 // en-US keeps an `{ns}.private.json` beside the SaaS catalog for every namespace the on-prem
 // edition ships with billing keys removed. Those are edition variants, not namespaces, so the

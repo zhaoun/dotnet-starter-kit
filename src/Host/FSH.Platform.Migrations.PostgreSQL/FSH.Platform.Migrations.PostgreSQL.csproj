@@ -16,10 +16,12 @@
 	<ItemGroup>
 	  <ProjectReference Include="..\..\BuildingBlocks\Persistence\Persistence.csproj" />
 	  <ProjectReference Include="..\..\Modules\Billing\Modules.Billing\Modules.Billing.csproj" />
+	  <ProjectReference Include="..\..\Modules\Ai\Modules.Ai.Platform\Modules.Ai.Platform.csproj" />
 	</ItemGroup>
 
 	<ItemGroup>
 	  <Folder Include="Billing\" />
+	  <Folder Include="Ai\" />
 	</ItemGroup>
 
 </Project>

@@ -73,6 +73,20 @@ public sealed class AiConversationTests
     }
 
     [Fact]
+    public void ApprovalMode_Should_Default_To_AskEveryTime_And_Be_Changeable()
+    {
+        AiConversation conversation = AiConversation.Create("t", Creator);
+        conversation.ApprovalMode.ShouldBe(AiApprovalMode.AskEveryTime);
+
+        conversation.SetApprovalMode(AiApprovalMode.AutoApprove);
+
+        conversation.ApprovalMode.ShouldBe(AiApprovalMode.AutoApprove);
+        conversation.UpdatedAtUtc.ShouldNotBeNull();
+        AiConversation.Create("t", Creator, approvalMode: AiApprovalMode.AutoApprove)
+            .ApprovalMode.ShouldBe(AiApprovalMode.AutoApprove);
+    }
+
+    [Fact]
     public void AddMessage_Should_Append_The_Row_And_Bump_UpdatedAtUtc()
     {
         AiConversation conversation = AiConversation.Create("t", Creator);

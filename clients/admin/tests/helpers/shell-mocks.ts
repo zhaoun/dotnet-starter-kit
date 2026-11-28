@@ -39,6 +39,11 @@ export const ADMIN_PERMS = [
   "Permissions.Webhooks.Delete",
   "Permissions.Webhooks.Test",
   "Permissions.Ai.Monitor",
+  "Permissions.Ai.MonitorPlatform",
+  "Permissions.Ai.MonitorSandboxes",
+  "Permissions.Ai.ManageSandboxTools",
+  "Permissions.Ai.ManageSettings",
+  "Permissions.Ai.ManageExtensions",
   "Permissions.Ai.ManageTenant",
 ] as const;
 
@@ -75,6 +80,12 @@ export async function installAdminShellMocks(
 
   await mockJsonResponse(page, "**/api/v1/identity/profile", ADMIN_PROFILE);
   await mockJsonResponse(page, "**/api/v1/identity/permissions", [...perms]);
+  await mockJsonResponse(page, "**/api/v1/ai/tenant-models", {
+    allowedModels: [],
+    defaultModel: null,
+    isInherited: true,
+    catalog: [],
+  });
 }
 
 /** Build a Playwright-shaped paged response body. */

@@ -23,6 +23,7 @@ public static class PrivateIsolationTests
         "Modules.Multitenancy.Management",
         "Modules.Identity.Management",
         "Modules.Notifications.Platform",
+        "Modules.Ai.Platform",
         "FSH.Platform.Migrations.PostgreSQL",
     ];
 
@@ -134,7 +135,7 @@ public static class PrivateIsolationTests
             .SelectMany(path => File.ReadAllLines(path).Select((line, number) => (path, line, number)))
             // Comments are where the offline guarantee is *explained*, so scanning them would flag prose.
             .Where(x => !x.line.TrimStart().StartsWith("//", StringComparison.Ordinal)
-                        && !x.line.TrimStart().StartsWith('*'))
+                        && !x.line.TrimStart().StartsWith('*', StringComparison.Ordinal))
             .Where(x => x.line.Contains("HttpClient", StringComparison.Ordinal)
                         || x.line.Contains("IHttpClientFactory", StringComparison.Ordinal)
                         || x.line.Contains("WebClient", StringComparison.Ordinal)

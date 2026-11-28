@@ -1,4 +1,5 @@
 using Ai.Tests.Support;
+using FSH.Framework.Core.Context;
 using FSH.Framework.Shared.Persistence;
 using FSH.Modules.Ai.Contracts.Dtos;
 using FSH.Modules.Ai.Contracts.v1.Ai;
@@ -6,6 +7,7 @@ using FSH.Modules.Ai.Data;
 using FSH.Modules.Ai.Domain;
 using FSH.Modules.Ai.Features.v1.Ai.ListAiConversations;
 using Microsoft.EntityFrameworkCore;
+using NSubstitute;
 
 using FSH.Modules.Ai;
 using Microsoft.Extensions.Options;
@@ -20,14 +22,21 @@ namespace Ai.Tests.Features;
 public sealed class ListAiConversationsQueryHandlerTests
 {
     private readonly AiTestHarness _harness = new();
+    private readonly ICurrentUser _currentUser = Substitute.For<ICurrentUser>();
+    private readonly Guid _userId = Guid.CreateVersion7();
 
     private static readonly IOptions<AiOptions> Settings = Options.Create(new AiOptions());
 
-    private static async Task SeedAsync(AiDbContext db, params string[] titles)
+    public ListAiConversationsQueryHandlerTests()
+    {
+        _currentUser.GetUserId().Returns(_userId);
+    }
+
+    private async Task SeedAsync(AiDbContext db, params string[] titles)
     {
         foreach (string title in titles)
         {
-            db.AiConversations.Add(AiConversation.Create(title, Guid.CreateVersion7()));
+            db.AiConversations.Add(AiConversation.Create(title, _userId));
         }
 
         await db.SaveChangesAsync();
@@ -40,7 +49,7 @@ public sealed class ListAiConversationsQueryHandlerTests
         // Arrange
         await using AiDbContext db = _harness.CreateContext();
         await SeedAsync(db, "c1", "c2", "c3", "c4", "c5");
-        var handler = new ListAiConversationsQueryHandler(db, Settings);
+        var handler = new ListAiConversationsQueryHandler(db, Settings, _currentUser);
         var query = new ListAiConversationsQuery { PageNumber = 1, PageSize = 2, SortBy = "TITLE", SortDir = "asc" };
 
         // Act
@@ -61,7 +70,7 @@ public sealed class ListAiConversationsQueryHandlerTests
     {
         await using AiDbContext db = _harness.CreateContext();
         await SeedAsync(db, "c1", "c2", "c3", "c4", "c5");
-        var handler = new ListAiConversationsQueryHandler(db, Settings);
+        var handler = new ListAiConversationsQueryHandler(db, Settings, _currentUser);
 
         PagedResponse<AiConversationDto> page = await handler.Handle(
             new ListAiConversationsQuery { PageNumber = 3, PageSize = 2, SortBy = "TITLE", SortDir = "asc" },
@@ -84,7 +93,7 @@ public sealed class ListAiConversationsQueryHandlerTests
         await using AiDbContext db = _harness.CreateContext();
         await SeedAsync(db, "c1");
 
-        PagedResponse<AiConversationDto> page = await new ListAiConversationsQueryHandler(db, Settings).Handle(
+        PagedResponse<AiConversationDto> page = await new ListAiConversationsQueryHandler(db, Settings, _currentUser).Handle(
             new ListAiConversationsQuery { PageNumber = requestedPage, PageSize = requestedSize },
             CancellationToken.None);
 
@@ -97,7 +106,7 @@ public sealed class ListAiConversationsQueryHandlerTests
     {
         await using AiDbContext db = _harness.CreateContext();
         await SeedAsync(db, "c1", "c2");
-        var handler = new ListAiConversationsQueryHandler(db, Settings);
+        var handler = new ListAiConversationsQueryHandler(db, Settings, _currentUser);
 
         (await handler.Handle(
             new ListAiConversationsQuery { Status = AiConversationStatus.Active }, CancellationToken.None))
@@ -114,7 +123,7 @@ public sealed class ListAiConversationsQueryHandlerTests
         await using AiDbContext db = _harness.CreateContext();
         await SeedAsync(db, "alpha", "bravo", "charlie");
 
-        PagedResponse<AiConversationDto> page = await new ListAiConversationsQueryHandler(db, Settings).Handle(
+        PagedResponse<AiConversationDto> page = await new ListAiConversationsQueryHandler(db, Settings, _currentUser).Handle(
             new ListAiConversationsQuery { SortBy = "TITLE", SortDir = "desc" }, CancellationToken.None);
 
         page.Items.Select(i => i.Title).ShouldBe(new[] { "charlie", "bravo", "alpha" });
@@ -124,15 +133,15 @@ public sealed class ListAiConversationsQueryHandlerTests
     public async Task Handle_Should_Default_To_Newest_First()
     {
         await using AiDbContext db = _harness.CreateContext();
-        var older = AiConversation.Create("older", Guid.CreateVersion7());
+        var older = AiConversation.Create("older", _userId);
         db.AiConversations.Add(older);
         await db.SaveChangesAsync();
-        var newer = AiConversation.Create("newer", Guid.CreateVersion7());
+        var newer = AiConversation.Create("newer", _userId);
         db.AiConversations.Add(newer);
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
 
-        PagedResponse<AiConversationDto> page = await new ListAiConversationsQueryHandler(db, Settings)
+        PagedResponse<AiConversationDto> page = await new ListAiConversationsQueryHandler(db, Settings, _currentUser)
             .Handle(new ListAiConversationsQuery(), CancellationToken.None);
 
         page.Items.First().Id.ShouldBe(newer.Id);
@@ -150,7 +159,7 @@ public sealed class ListAiConversationsQueryHandlerTests
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
 
-        PagedResponse<AiConversationDto> page = await new ListAiConversationsQueryHandler(db, Settings).Handle(
+        PagedResponse<AiConversationDto> page = await new ListAiConversationsQueryHandler(db, Settings, _currentUser).Handle(
             new ListAiConversationsQuery { SortBy = "TITLE", SortDir = "asc" }, CancellationToken.None);
 
         page.Items.First(i => i.Title == "with-messages").MessageCount.ShouldBe(2);
@@ -169,7 +178,7 @@ public sealed class ListAiConversationsQueryHandlerTests
 
         // Act
         await using AiDbContext db = _harness.CreateContext(AiTestHarness.TenantB);
-        PagedResponse<AiConversationDto> page = await new ListAiConversationsQueryHandler(db, Settings)
+        PagedResponse<AiConversationDto> page = await new ListAiConversationsQueryHandler(db, Settings, _currentUser)
             .Handle(new ListAiConversationsQuery(), CancellationToken.None);
 
         // Assert
@@ -180,11 +189,27 @@ public sealed class ListAiConversationsQueryHandlerTests
     }
 
     [Fact]
+    public async Task Handle_Should_Not_Return_Another_Users_Conversations()
+    {
+        await using AiDbContext db = _harness.CreateContext();
+        db.AiConversations.Add(AiConversation.Create("mine", _userId));
+        db.AiConversations.Add(AiConversation.Create("someone else", Guid.CreateVersion7()));
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        PagedResponse<AiConversationDto> page = await new ListAiConversationsQueryHandler(db, Settings, _currentUser)
+            .Handle(new ListAiConversationsQuery(), CancellationToken.None);
+
+        page.Items.Select(i => i.Title).ShouldBe(["mine"]);
+        page.TotalCount.ShouldBe(1);
+    }
+
+    [Fact]
     public async Task Handle_Should_Return_An_Empty_Page_When_The_Tenant_Has_Nothing()
     {
         await using AiDbContext db = _harness.CreateContext();
 
-        PagedResponse<AiConversationDto> page = await new ListAiConversationsQueryHandler(db, Settings)
+        PagedResponse<AiConversationDto> page = await new ListAiConversationsQueryHandler(db, Settings, _currentUser)
             .Handle(new ListAiConversationsQuery(), CancellationToken.None);
 
         page.Items.ShouldBeEmpty();

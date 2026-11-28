@@ -45,6 +45,34 @@ test.describe("agui reducer", () => {
     expect(state.error).toBe("provider unavailable");
   });
 
+  test("a RUN_ERROR survives settling after the persisted turn is re-read", () => {
+    const state = apply(
+      initialAgentRunState,
+      { type: "RUN_STARTED", threadId: "t", runId: "r" },
+      { type: "RUN_ERROR", message: "provider unavailable" },
+    );
+
+    const settled = agentRunReducer(state, { kind: "settled" });
+    expect(settled.status).toBe("error");
+    expect(settled.error).toBe("provider unavailable");
+    expect(settled.errorCode).toBeNull();
+  });
+
+  test("an empty successful finish becomes a persistent empty_response error", () => {
+    const state = apply(
+      initialAgentRunState,
+      { type: "RUN_STARTED", threadId: "t", runId: "r" },
+      { type: "TEXT_MESSAGE_CONTENT", messageId: "m1", delta: "   " },
+      { type: "RUN_FINISHED", threadId: "t", runId: "r", outcome: { type: "success" } },
+    );
+
+    expect(state.status).toBe("error");
+    expect(state.errorCode).toBe("empty_response");
+    const settled = agentRunReducer(state, { kind: "settled" });
+    expect(settled.status).toBe("error");
+    expect(settled.errorCode).toBe("empty_response");
+  });
+
   test("an interrupt outcome keeps the pending approvals and their tool arguments", () => {
     const state = apply(
       initialAgentRunState,

@@ -20,6 +20,11 @@ public static class AiPermissions
         public const string Approve = $"Permissions.{Resource}.Approve";
         public const string Usage   = $"Permissions.{Resource}.Usage";
         public const string Monitor = $"Permissions.{Resource}.Monitor";
+        public const string MonitorPlatform = $"Permissions.{Resource}.MonitorPlatform";
+        public const string MonitorSandboxes = $"Permissions.{Resource}.MonitorSandboxes";
+        public const string ManageSandboxTools = $"Permissions.{Resource}.ManageSandboxTools";
+        public const string ManageSettings = $"Permissions.{Resource}.ManageSettings";
+        public const string ManageExtensions = $"Permissions.{Resource}.ManageExtensions";
         public const string ManageTenant = $"Permissions.{Resource}.ManageTenant";
         public const string ManageUsers  = $"Permissions.{Resource}.ManageUsers";
     }
@@ -34,6 +39,11 @@ public static class AiPermissions
         new("Resolve AI approvals",     "Approve",              Ai.Resource),
         new("View AI usage",            "Usage",                Ai.Resource),
         new("Monitor AI providers",     "Monitor",              Ai.Resource),
+        new("Monitor AI providers and usage across tenants", "MonitorPlatform", Ai.Resource, IsRoot: true),
+        new("Monitor sandboxes across tenants", "MonitorSandboxes", Ai.Resource, IsRoot: true),
+        new("Manage Tencent AGSX sandbox tools", "ManageSandboxTools", Ai.Resource, IsRoot: true),
+        new("Manage AI operator settings", "ManageSettings", Ai.Resource, IsRoot: true),
+        new("Manage AI extensions", "ManageExtensions", Ai.Resource, IsRoot: true),
         new("Manage tenant AI models",  "ManageTenant",         Ai.Resource, IsRoot: true),
         new("Manage user AI models",    "ManageUsers",          Ai.Resource),
     ];

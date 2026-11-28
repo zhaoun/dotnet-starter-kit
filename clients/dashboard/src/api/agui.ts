@@ -109,6 +109,7 @@ export type AgentRunState = {
   tools: AgentToolCall[];
   interrupts: AguiInterrupt[];
   error: string | null;
+  errorCode: "empty_response" | null;
 };
 
 export const initialAgentRunState: AgentRunState = {
@@ -118,6 +119,7 @@ export const initialAgentRunState: AgentRunState = {
   tools: [],
   interrupts: [],
   error: null,
+  errorCode: null,
 };
 
 export type AgentRunAction =
@@ -137,11 +139,11 @@ export function agentRunReducer(state: AgentRunState, action: AgentRunAction): A
     case "settled":
       // Keep the tool calls: the approval card reads its arguments from them, and those arguments
       // are what the resume payload sends back. Only the text echo is dropped — the transcript has it.
-      return state.status === "approval"
+      return state.status === "approval" || state.status === "error"
         ? { ...state, texts: [], reasoning: [] }
         : initialAgentRunState;
     case "fail":
-      return { ...state, status: "error", error: action.message };
+      return { ...state, status: "error", error: action.message, errorCode: null };
     case "event":
       return applyEvent(state, action.event);
     default:
@@ -202,12 +204,20 @@ function applyEvent(state: AgentRunState, event: AguiEvent): AgentRunState {
       };
 
     case "RUN_FINISHED":
-      return event.outcome?.type === "interrupt"
-        ? { ...state, status: "approval", interrupts: event.outcome.interrupts }
-        : { ...state, status: "idle" };
+      if (event.outcome?.type === "interrupt") {
+        return { ...state, status: "approval", interrupts: event.outcome.interrupts };
+      }
+      return state.texts.some((entry) => entry.text.trim().length > 0)
+        ? { ...state, status: "idle", error: null, errorCode: null }
+        : { ...state, status: "error", error: null, errorCode: "empty_response" };
 
     case "RUN_ERROR":
-      return { ...state, status: "error", error: event.message ?? event.code ?? "Agent run failed" };
+      return {
+        ...state,
+        status: "error",
+        error: event.message ?? event.code ?? "Agent run failed",
+        errorCode: null,
+      };
 
     // TEXT_MESSAGE_START/END, TOOL_CALL_END and anything the host adds later carry no state we
     // need. State/activity providers are disabled server-side, but REASONING_* still arrives: it

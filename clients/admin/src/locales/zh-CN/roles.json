@@ -94,7 +94,7 @@
   "perm.group.webhooks": "Webhook",
   "perm.blurb.webhooks": "管理出站 Webhook 订阅并查看其投递记录。",
   "perm.group.ai": "AI",
-  "perm.blurb.ai": "监控 AI 服务商账户余额与全站 token 消耗。仅限根租户运营者。",
+  "perm.blurb.ai": "监控 AI 服务商余额、全站 token 消耗与沙箱运营；管理运行设置、租户模型授权和内置扩展。仅限根租户运营者。",
   "perm.entry.Permissions.Tenants.View": "查看租户",
   "perm.entry.Permissions.Tenants.Create": "新建租户",
   "perm.entry.Permissions.Tenants.Update": "更新租户",
@@ -129,6 +129,11 @@
   "perm.entry.Permissions.Webhooks.Create": "新建 Webhook 订阅",
   "perm.entry.Permissions.Webhooks.Delete": "删除 Webhook 订阅",
   "perm.entry.Permissions.Webhooks.Test": "发送 Webhook 测试投递",
-  "perm.entry.Permissions.Ai.Monitor": "监控 AI 服务商与全站用量",
-  "perm.entry.Permissions.Ai.ManageTenant": "管理租户的 AI 模型授权"
+  "perm.entry.Permissions.Ai.Monitor": "监控租户 AI 沙箱状态",
+  "perm.entry.Permissions.Ai.MonitorPlatform": "监控 AI 服务商与全站用量",
+  "perm.entry.Permissions.Ai.MonitorSandboxes": "监控沙箱运营与实例",
+  "perm.entry.Permissions.Ai.ManageSandboxTools": "管理腾讯 AGSX 沙箱工具",
+  "perm.entry.Permissions.Ai.ManageSettings": "管理 AI 运行设置",
+  "perm.entry.Permissions.Ai.ManageTenant": "管理租户的 AI 模型授权",
+  "perm.entry.Permissions.Ai.ManageExtensions": "查看并管理内置 AI 扩展"
 }

@@ -129,6 +129,11 @@
   "perm.entry.Permissions.Webhooks.Create": "Criar assinaturas de webhook",
   "perm.entry.Permissions.Webhooks.Delete": "Excluir assinaturas de webhook",
   "perm.entry.Permissions.Webhooks.Test": "Enviar entregas de teste de webhook",
-  "perm.entry.Permissions.Ai.Monitor": "Monitorar provedores de IA e uso da plataforma",
+  "perm.entry.Permissions.Ai.Monitor": "Monitorar o status do sandbox de IA do tenant",
+  "perm.entry.Permissions.Ai.MonitorPlatform": "Monitorar provedores de IA e uso da plataforma",
+  "perm.entry.Permissions.Ai.MonitorSandboxes": "Monitorar operações e instâncias do sandbox",
+  "perm.entry.Permissions.Ai.ManageSandboxTools": "Gerenciar ferramentas do sandbox Tencent AGSX",
+  "perm.entry.Permissions.Ai.ManageSettings": "Gerenciar configurações de execução de IA",
+  "perm.entry.Permissions.Ai.ManageExtensions": "Ver e gerenciar extensões de IA integradas",
   "perm.entry.Permissions.Ai.ManageTenant": "Gerenciar o acesso dos tenants aos modelos de IA"
 }

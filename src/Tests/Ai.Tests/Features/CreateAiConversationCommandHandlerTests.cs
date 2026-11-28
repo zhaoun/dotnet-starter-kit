@@ -8,6 +8,7 @@ using FSH.Modules.Ai.Data;
 using FSH.Modules.Ai.Domain;
 using FSH.Modules.Ai.Features.v1.Ai.CreateAiConversation;
 using FSH.Modules.Ai.Localization;
+using FSH.Modules.Identity.Contracts.Services;
 using Microsoft.EntityFrameworkCore;
 using NSubstitute;
 
@@ -17,9 +18,10 @@ public sealed class CreateAiConversationCommandHandlerTests
 {
     private readonly AiTestHarness _harness = new();
     private readonly ICurrentUser _currentUser = Substitute.For<ICurrentUser>();
+    private readonly IUserService _userService = Substitute.For<IUserService>();
     private readonly Guid _userId = Guid.CreateVersion7();
 
-    private CreateAiConversationCommandHandler CreateHandler(AiDbContext db) => new(db, _currentUser);
+    private CreateAiConversationCommandHandler CreateHandler(AiDbContext db) => new(db, _currentUser, _userService);
 
     [Fact]
     public async Task Handle_Should_Persist_The_Conversation_And_Return_Its_Id()
@@ -73,6 +75,39 @@ public sealed class CreateAiConversationCommandHandlerTests
         ex.MessageKey.ShouldBe("Ai.CreatorRequired");
         ex.ResourceSource.ShouldBe(typeof(AiResources));
         (await db.AiConversations.CountAsync()).ShouldBe(0, "nothing may be written for an anonymous caller");
+    }
+
+    [Fact]
+    public async Task Handle_Should_Reject_AutoApprove_Without_Approval_Permission()
+    {
+        await using AiDbContext db = _harness.CreateContext();
+        _currentUser.GetUserId().Returns(_userId);
+        _userService.HasPermissionAsync(_userId.ToString(), FSH.Modules.Ai.Contracts.Authorization.AiPermissions.Ai.Approve, Arg.Any<CancellationToken>())
+            .Returns(false);
+
+        ForbiddenException ex = await Should.ThrowAsync<ForbiddenException>(() =>
+            CreateHandler(db).Handle(
+                new CreateAiConversationCommand("t", ApprovalMode: AiApprovalMode.AutoApprove),
+                CancellationToken.None).AsTask());
+
+        ex.MessageKey.ShouldBe("Ai.ApprovalModeForbidden");
+        (await db.AiConversations.CountAsync()).ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task Handle_Should_Allow_AutoApprove_With_Approval_Permission()
+    {
+        await using AiDbContext db = _harness.CreateContext();
+        _currentUser.GetUserId().Returns(_userId);
+        _userService.HasPermissionAsync(_userId.ToString(), FSH.Modules.Ai.Contracts.Authorization.AiPermissions.Ai.Approve, Arg.Any<CancellationToken>())
+            .Returns(true);
+
+        Guid id = await CreateHandler(db).Handle(
+            new CreateAiConversationCommand("t", ApprovalMode: AiApprovalMode.AutoApprove),
+            CancellationToken.None);
+
+        AiConversation? stored = await db.AiConversations.AsNoTracking().SingleAsync(c => c.Id == id);
+        stored.ApprovalMode.ShouldBe(AiApprovalMode.AutoApprove);
     }
 
     [Fact]

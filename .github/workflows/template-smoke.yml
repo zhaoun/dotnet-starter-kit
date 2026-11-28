@@ -80,7 +80,10 @@ jobs:
 
       - name: Build dashboard app
         working-directory: ${{ runner.temp }}/smoke/clients/dashboard
-        run: npm ci && npm run build
+        run: npm ci && npm run build && npm run build:private
+
+      - name: Build private solution
+        run: dotnet build "$RUNNER_TEMP/smoke/src/Smoke.App.Private.slnx" -c Release -warnaserror
 
       - name: Run Architecture tests on scaffolded output
         run: dotnet test "$RUNNER_TEMP/smoke/src/Tests/Architecture.Tests" -c Release --no-build

@@ -77,7 +77,10 @@ jobs:
         run: dotnet restore src/FSH.Starter.slnx
 
       - name: Build
-        run: dotnet build src/FSH.Starter.slnx -c Release --no-restore -warnaserror
+        run: |
+          dotnet build src/FSH.Starter.slnx -c Release --no-restore -warnaserror
+          dotnet restore src/FSH.Private.slnx
+          dotnet build src/FSH.Private.slnx -c Release --no-restore -warnaserror
 
       # Gate on DIRECT vulnerable packages (the ones we control). Transitive
       # advisories are surfaced but not blocking — they often can't be fixed
@@ -96,7 +99,7 @@ jobs:
 
       - name: Run unit tests with coverage
         run: |
-          for proj in Architecture Auditing Caching Generic Identity Multitenancy Billing Catalog Chat Files Framework Notifications Tickets Webhooks; do
+          for proj in Architecture Auditing Caching Generic Identity Multitenancy Billing Catalog Chat Files Framework Notifications Tickets Webhooks Ai Private; do
             echo "::group::${proj}.Tests"
             dotnet test "src/Tests/${proj}.Tests" -c Release --no-build \
               --collect:"XPlat Code Coverage" --settings coverage.runsettings \

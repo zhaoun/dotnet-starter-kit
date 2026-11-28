@@ -18,10 +18,10 @@
     <PackageType>Template</PackageType>
     <PackageId>FullStackHero.NET.StarterKit</PackageId>
     <Title>FullStackHero .NET Starter Kit</Title>
-    <PackageVersion>10.0.0</PackageVersion>
+    <PackageVersion>11.0.0</PackageVersion>
     <Authors>Mukesh Murugan</Authors>
     <Company>FullStackHero</Company>
-    <Description>A production-ready full-stack starter: a modular .NET 10 monolith (Vertical Slice, CQRS, multitenancy, Identity, Aspire) plus two React 19 apps, Docker Compose, and Terraform. Scaffolds full, owned source — no per-module NuGet dependencies.</Description>
+    <Description>A production-ready full-stack starter: a modular .NET 11 monolith (Vertical Slice, CQRS, multitenancy, Identity, AI agents, Aspire) plus two React 19 apps, Docker Compose, and Terraform. Scaffolds full, owned source — no per-module NuGet dependencies.</Description>
     <PackageTags>dotnet-new;templates;template;webapi;modular-monolith;vertical-slice;multitenancy;aspire;react;fullstack;starter-kit</PackageTags>
     <PackageProjectUrl>https://fullstackhero.net</PackageProjectUrl>
     <RepositoryUrl>https://github.com/fullstackhero/dotnet-starter-kit</RepositoryUrl>
@@ -31,7 +31,7 @@
     <!-- Render the project README on the nuget.org gallery page (same README the CLI ships). -->
     <PackageReadmeFile>README.md</PackageReadmeFile>
 
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <IncludeContentInPack>true</IncludeContentInPack>
     <IncludeBuildOutput>false</IncludeBuildOutput>
     <!-- NU5128: template pack has content but no dependencies/lib (by design).
@@ -53,17 +53,14 @@
   </ItemGroup>
 
   <!--
-    Template content = ONLY git-tracked files. This is self-maintaining: no local or
-    gitignored state can ever leak into the package (bin/obj, node_modules, .terraform,
-    *.tfstate, audit-dlq dumps, release-nupkgs, .claude worktrees, *.user). The previous
-    `..\**\*` filesystem glob with a denylist shipped 583 MB incl. Terraform state.
-    Filtering is pushed into git via :(exclude) pathspecs — on top of git-tracking we
-    drop this pack project (templates/), the docs leftover, and repo-internal AI/CI
-    tooling (.github, .agents, .vscode, .devcontainer, superpowers) a consumer's
-    scaffold doesn't need. The root .template.config IS tracked, so it ships.
+    Template content = tracked files plus untracked files that are not gitignored.
+    This keeps a working-tree package complete without shipping bin/obj, node_modules,
+    Terraform state, local secrets, or editor state. Repo-only delivery and CI folders
+    are excluded explicitly; the optional .agents guides remain available to the
+    template's agents symbol.
   -->
   <Target Name="CollectGitTrackedTemplateContent" BeforeTargets="_GetPackageFiles">
-    <Exec Command="git -c core.quotePath=false ls-files -- . &quot;:(exclude).github&quot; &quot;:(exclude).agents&quot; &quot;:(exclude).vscode&quot; &quot;:(exclude).devcontainer&quot; &quot;:(exclude)docs&quot; &quot;:(exclude)templates&quot; &quot;:(exclude)superpowers&quot;"
+    <Exec Command="git -c core.quotePath=false ls-files --cached --others --exclude-standard -- . &quot;:(exclude).github&quot; &quot;:(exclude).qoder&quot; &quot;:(exclude).vscode&quot; &quot;:(exclude).devcontainer&quot; &quot;:(exclude)docs&quot; &quot;:(exclude)templates&quot; &quot;:(exclude)superpowers&quot; &quot;:(exclude)nupkgs&quot; &quot;:(exclude)TestResults&quot;"
           WorkingDirectory="$(MSBuildThisFileDirectory).."
           ConsoleToMSBuild="true"
           StandardOutputImportance="low">

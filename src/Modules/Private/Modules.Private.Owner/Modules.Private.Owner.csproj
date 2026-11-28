@@ -20,6 +20,7 @@
 		<ProjectReference Include="..\..\..\BuildingBlocks\Core\Core.csproj" />
 		<ProjectReference Include="..\..\..\BuildingBlocks\Shared\Shared.csproj" />
 		<ProjectReference Include="..\..\..\BuildingBlocks\Web\Web.csproj" />
+		<ProjectReference Include="..\..\Ai\Modules.Ai.Contracts\Modules.Ai.Contracts.csproj" />
 		<ProjectReference Include="..\Modules.Private.Owner.Contracts\Modules.Private.Owner.Contracts.csproj" />
 	</ItemGroup>
 

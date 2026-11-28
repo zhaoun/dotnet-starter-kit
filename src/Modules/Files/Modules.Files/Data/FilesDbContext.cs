@@ -20,6 +20,7 @@ public sealed class FilesDbContext : BaseDbContext
         IHostEnvironment environment) : base(multiTenantContextAccessor, options, settings, environment) { }
 
     public DbSet<FileAsset> FileAssets => Set<FileAsset>();
+    public DbSet<FileRevision> FileRevisions => Set<FileRevision>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

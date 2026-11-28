@@ -30,7 +30,7 @@ public sealed class ImportLicenseCommandValidator : AbstractValidator<ImportLice
 
         RuleFor(x => x.Document)
             .Must(static x => !string.IsNullOrWhiteSpace(x)
-                && x.TrimStart().StartsWith('{'))
+                && x.TrimStart().StartsWith('{', StringComparison.Ordinal))
             .WithMessage(_ => localizer["Validation.LicenseDocumentNotJson"]);
     }
 }

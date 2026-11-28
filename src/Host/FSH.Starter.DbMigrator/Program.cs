@@ -103,6 +103,7 @@ builder.Services.AddMediator(o =>
         typeof(FSH.Modules.Chat.ChatModule),
         typeof(FSH.Modules.Ai.Contracts.AiContractsMarker),
         typeof(FSH.Modules.Ai.AiModule),
+        typeof(FSH.Modules.Ai.Platform.AiPlatformModule),
         typeof(FSH.Modules.Notifications.Contracts.v1.Commands.MarkNotificationReadCommand),
         typeof(FSH.Modules.Notifications.NotificationsModule),
         typeof(FSH.Modules.Notifications.Platform.NotificationsPlatformModule),
@@ -125,6 +126,7 @@ var moduleAssemblies = new Assembly[]
     typeof(TicketsModule).Assembly,
     typeof(FSH.Modules.Chat.ChatModule).Assembly,
     typeof(FSH.Modules.Ai.AiModule).Assembly,
+    typeof(FSH.Modules.Ai.Platform.AiPlatformModule).Assembly,
     typeof(FSH.Modules.Notifications.NotificationsModule).Assembly,
     typeof(FSH.Modules.Notifications.Platform.NotificationsPlatformModule).Assembly,
 };

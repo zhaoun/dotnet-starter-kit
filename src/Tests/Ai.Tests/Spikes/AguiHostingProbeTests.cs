@@ -2,6 +2,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using AGUI.Abstractions;
+using FSH.Modules.Ai.Services.Agent;
 using Microsoft.Agents.AI;
 using Microsoft.Agents.AI.Hosting;
 using Microsoft.Agents.AI.Hosting.AGUI.AspNetCore;
@@ -64,32 +65,21 @@ public sealed class AguiHostingProbeTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public async Task Resume_on_a_second_request_should_execute_the_approved_tool()
+    public async Task Iteration_limit_should_stream_the_model_wrap_up_before_success()
     {
         RecordingStore store = new();
-        await using ProbeHost host = await ProbeHost.StartAsync(store, output);
-
-        string threadId = Guid.CreateVersion7().ToString();
-        string first = await host.PostAgentAsync($$"""
-            {"threadId":"{{threadId}}","runId":"run-1","state":{},"tools":[],"context":[],
-             "messages":[{"id":"m1","role":"user","content":"write a.txt"}]}
+        await using ProbeHost host = await ProbeHost.StartAsync(store, output, iterationLimit: true);
+        string body = await host.PostAgentAsync("""
+            {"threadId":"t-limit","runId":"r-limit","state":{},"tools":[],"context":[],
+             "messages":[{"id":"m1","role":"user","content":"inspect the file"}]}
             """);
-        first.ShouldContain("\"type\":\"interrupt\"");
-        host.ToolExecutions.ShouldBeEmpty();
 
-        string resumeJson = """
-            {"threadId":"THREAD","runId":"run-2","state":{},"tools":[],"context":[],"messages":[],
-             "resume":[{"interruptId":"ficc_call-1","status":"resolved","toolCallId":"call-1",
-                        "payload":{"approved":true,"toolCall":{"callId":"call-1","name":"write_file","arguments":{"path":"a.txt","content":"hello"}}}}]}
-            """.Replace("THREAD", threadId, StringComparison.Ordinal);
-        string second = await host.PostAgentAsync(resumeJson);
-
-        output.WriteLine("=== RESUME SSE ===");
-        output.WriteLine(second);
-
-        host.ToolExecutions.ShouldContain(TargetPath);
-        second.ShouldContain("\"type\":\"RUN_FINISHED\"");
-        store.Saves.ShouldBeGreaterThan(0);
+        body.ShouldContain("\"type\":\"TOOL_CALL_RESULT\"");
+        body.ShouldContain("Task unfinished");
+        body.ShouldContain("Next: retry");
+        body.ShouldContain("Continue?");
+        body.ShouldContain("\"type\":\"RUN_FINISHED\"");
+        host.LimitClient!.Calls.ShouldBe(3);
     }
 
     private sealed class RecordingStore : AgentSessionStore
@@ -168,7 +158,12 @@ public sealed class AguiHostingProbeTests(ITestOutputHelper output)
 
         public List<string> ToolExecutions { get; }
 
-        public static async Task<ProbeHost> StartAsync(RecordingStore store, ITestOutputHelper output)
+        public ScriptedChatClient? LimitClient { get; private set; }
+
+        public static async Task<ProbeHost> StartAsync(
+            RecordingStore store,
+            ITestOutputHelper output,
+            bool iterationLimit = false)
         {
             List<string> executions = [];
             WebApplicationBuilder builder = WebApplication.CreateSlimBuilder();
@@ -186,6 +181,19 @@ public sealed class AguiHostingProbeTests(ITestOutputHelper output)
 #pragma warning disable CA2000 // Ownership transfers to the agent, which the host owns per request.
             app.MapAGUIServer("/agent", _ =>
             {
+                if (iterationLimit)
+                {
+                    ScriptedChatClient limitClient = new(
+                        "read_file",
+                        CallId,
+                        TargetPath,
+                        toolIterations: 2,
+                        summary: "Task unfinished. Next: retry the failed step. Continue?");
+                    host.LimitClient = limitClient;
+                    IterationLimitSummaryChatClient wrapper = new(limitClient, maxIterations: 2);
+                    return wrapper.AsHarnessAgent(BuildLimitOptions());
+                }
+
                 int call = Interlocked.Increment(ref host._requests);
                 ScriptedChatClient client = new(ToolName, CallId, TargetPath, startAtCall: call == 1 ? 1 : 2);
                 return client.AsHarnessAgent(BuildOptions(executions));
@@ -242,6 +250,29 @@ public sealed class AguiHostingProbeTests(ITestOutputHelper output)
                 ],
             },
             MaximumIterationsPerRequest = 4,
+            ChatHistoryProvider = new StatelessHistoryProvider(),
+            DisableTodoProvider = true,
+            DisableAgentModeProvider = true,
+            DisableFileMemory = true,
+            DisableAgentSkillsProvider = true,
+            DisableWebSearch = true,
+            DisableOpenTelemetry = true,
+        };
+
+        private static HarnessAgentOptions BuildLimitOptions() => new()
+        {
+            Name = AgentName,
+            ChatOptions = new ChatOptions
+            {
+                Tools =
+                [
+                    AIFunctionFactory.Create(
+                        (string path, string content) => "read",
+                        "read_file",
+                        "Reads a test file."),
+                ],
+            },
+            MaximumIterationsPerRequest = 2,
             ChatHistoryProvider = new StatelessHistoryProvider(),
             DisableTodoProvider = true,
             DisableAgentModeProvider = true,

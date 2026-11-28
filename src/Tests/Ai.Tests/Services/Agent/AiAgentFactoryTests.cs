@@ -1,3 +1,4 @@
+using Ai.Tests.Spikes;
 using Ai.Tests.Support;
 using FSH.Framework.Core.Context;
 using FSH.Framework.Core.Exceptions;
@@ -7,8 +8,10 @@ using FSH.Modules.Ai.Domain;
 using FSH.Modules.Ai.Services;
 using FSH.Modules.Ai.Services.Agent;
 using FSH.Modules.Ai.Services.Agent.Tools;
+using FSH.Modules.Ai.Services.Agent.Extensions;
 using FSH.Modules.Ai.Services.Sandboxes;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -48,6 +51,57 @@ public sealed class AiAgentFactoryTests
         first.Fingerprint.ShouldBe(second.Fingerprint);
         first.EndpointHash.ShouldBe(second.EndpointHash);
         first.ModelId.ShouldBe(ModelId);
+    }
+
+    [Fact]
+    public async Task CreateAsync_Should_Ignore_Extension_State_When_No_Sandbox_Is_Configured()
+    {
+        // Arrange
+        await using AiDbContext db = _harness.CreateContext();
+        Guid id = await SeedAsync(db);
+        AiAgentSessionContext baseline = new() { ConversationId = id };
+        AiAgentSessionContext changed = new() { ConversationId = id };
+
+        // Act
+        await Build(db, baseline).CreateAsync(await LoadAsync(db, id), null, CancellationToken.None);
+        db.AiExtensionStates.Add(AiExtensionState.Create("word", false, DateTime.UtcNow));
+        await db.SaveChangesAsync(CancellationToken.None);
+        await Build(db, changed).CreateAsync(await LoadAsync(db, id), null, CancellationToken.None);
+
+        // Assert
+        baseline.Fingerprint.ShouldNotBeNullOrWhiteSpace();
+        changed.Fingerprint.ShouldBe(baseline.Fingerprint);
+    }
+
+    [Fact]
+    public async Task CreateAsync_Should_Include_The_Enabled_Extension_Fingerprint_In_The_Agent_Fingerprint()
+    {
+        // Arrange
+        await using AiDbContext db = _harness.CreateContext();
+        Guid id = await SeedAsync(db);
+        AiAgentSessionContext baseline = new() { ConversationId = id };
+        AiAgentSessionContext disabled = new() { ConversationId = id };
+        AiAgentSessionContext reenabled = new() { ConversationId = id };
+
+        // Act
+        await Build(db, baseline, configureSandbox: true)
+            .CreateAsync(await LoadAsync(db, id), null, CancellationToken.None);
+        AiExtensionState state = AiExtensionState.Create("word", false, DateTime.UtcNow);
+        db.AiExtensionStates.Add(state);
+        await db.SaveChangesAsync(CancellationToken.None);
+        await Build(db, disabled, configureSandbox: true)
+            .CreateAsync(await LoadAsync(db, id), null, CancellationToken.None);
+        state.SetEnabled(true, DateTime.UtcNow);
+        await db.SaveChangesAsync(CancellationToken.None);
+        await Build(db, reenabled, configureSandbox: true)
+            .CreateAsync(await LoadAsync(db, id), null, CancellationToken.None);
+
+        // Assert
+        baseline.Fingerprint.ShouldNotBeNullOrWhiteSpace();
+        disabled.Fingerprint.ShouldNotBe(baseline.Fingerprint);
+        disabled.EndpointHash.ShouldBe(baseline.EndpointHash);
+        disabled.ModelId.ShouldBe(baseline.ModelId);
+        reenabled.Fingerprint.ShouldBe(baseline.Fingerprint);
     }
 
     [Fact]
@@ -109,27 +163,43 @@ public sealed class AiAgentFactoryTests
     }
 
     [Fact]
-    public void BuildApprovalOptions_Should_Cap_Auto_Approval_Reinvocations()
+    public async Task CreateAsync_Should_Expose_Unwrapped_Durable_Tools_When_The_Conversation_AutoApproves()
     {
-        // MaximumIterationsPerRequest bounds the tool loop inside one run; every auto-approved
-        // re-invocation is a NEW run, so without this second cap the chain is unbounded.
-        AiOptions settings = Settings(null);
-        settings.MaxIterations = 5;
+        await using AiDbContext db = _harness.CreateContext();
+        AiConversation conversation = AiConversation.Create(
+            "t", _userId, approvalMode: FSH.Modules.Ai.Contracts.Dtos.AiApprovalMode.AutoApprove);
+        db.AiConversations.Add(conversation);
+        await db.SaveChangesAsync(CancellationToken.None);
+        db.ChangeTracker.Clear();
+        using ScriptedChatClient client = new("write_file", "call-1", "a.txt", toolIterations: 0);
+        AiAgentSessionContext context = new() { ConversationId = conversation.Id };
 
-        AiAgentFactory.BuildApprovalOptions(settings).MaxAutoApprovalIterations.ShouldBe(5);
+        AIAgent agent = await Build(db, context, configureSandbox: true, chatClient: client)
+            .CreateAsync(await LoadAsync(db, conversation.Id), null, CancellationToken.None);
+        await agent.RunAsync("hello", cancellationToken: CancellationToken.None);
+
+        ChatOptions? chatOptions = client.LastOptions.ShouldNotBeNull();
+        IList<AITool> tools = chatOptions.Tools ?? throw new InvalidOperationException("tools missing");
+        AITool write = tools.Single(x => x.Name == AgentTools.WriteFileName);
+        AITool save = tools.Single(x => x.Name == AgentTools.SaveArtifactName);
+        write.ShouldNotBeOfType<ApprovalRequiredAIFunction>();
+        save.ShouldNotBeOfType<ApprovalRequiredAIFunction>();
     }
 
-    private AiAgentFactory Build(AiDbContext db, AiAgentSessionContext context, string? instructions = null)
+    private AiAgentFactory Build(
+        AiDbContext db, AiAgentSessionContext context, string? instructions = null, bool configureSandbox = false,
+        IChatClient? chatClient = null)
     {
-        AiOptions options = Settings(instructions);
+        AiOptions options = Settings(instructions, configureSandbox);
         var protector = new AiSecretProtector(new EphemeralDataProtectionProvider());
         var clientFactory = new AiChatClientFactory(
-            Options.Create(options), protector, Substitute.For<ILogger<AiChatClientFactory>>(), _ => _fakeClient);
+            Options.Create(options), protector, Substitute.For<ILogger<AiChatClientFactory>>(), _ => chatClient ?? _fakeClient);
         var transcriptWriter = new AiTranscriptWriter(db, Microsoft.Extensions.Logging.Abstractions.NullLogger<AiTranscriptWriter>.Instance);
 
         // No sandbox is configured here, which is the gate's "no file tools" state: the factory must
         // still build an agent, just without them.
-        AiSandboxClient sandboxClient = new(Options.Create(options), new SingleUseHttpClientFactory());
+        IHttpClientFactory httpFactory = new SingleUseHttpClientFactory();
+        AiSandboxClient sandboxClient = new(Options.Create(options), httpFactory);
 #pragma warning disable CA2000 // The lease store is never invoked: the gate returns no file tools here.
         var leaseStore = new FSH.Modules.Ai.Services.Sandboxes.AiSandboxLeaseStore(
             db,
@@ -141,12 +211,16 @@ public sealed class AiAgentFactoryTests
             leaseStore,
             context,
             sandboxClient,
+            httpFactory,
             Substitute.For<Mediator.IMediator>(),
             Substitute.For<FSH.Modules.Identity.Contracts.Services.IUserService>(),
             _currentUser,
             Options.Create(options),
             Microsoft.Extensions.Logging.Abstractions.NullLogger<AgentTools>.Instance);
 #pragma warning restore CA2000
+        var extensionCatalog = new AiExtensionCatalog(
+            Options.Create(options), Microsoft.Extensions.Logging.Abstractions.NullLogger<AiExtensionCatalog>.Instance);
+        var extensionRuntime = new AiExtensionRuntime(db, extensionCatalog);
 
         return new AiAgentFactory(
             clientFactory,
@@ -158,13 +232,15 @@ public sealed class AiAgentFactoryTests
             transcriptWriter,
             sandboxClient,
             agentTools,
-            db);
+            new FSH.Modules.Ai.Services.RuntimeSettings.AiOptionsRuntimeSettingsProvider(Options.Create(options)),
+            db,
+            extensionRuntime);
     }
 
     private sealed class StubLifecycle : FSH.Modules.Ai.Services.Sandboxes.Lifecycle.IAiSandboxLifecycle
     {
         public Task<FSH.Modules.Ai.Services.Sandboxes.Lifecycle.AiSandboxHandle> StartAsync(
-            string templateName, TimeSpan lifetime, CancellationToken cancellationToken = default) =>
+            string templateName, TimeSpan lifetime, string clientToken, CancellationToken cancellationToken = default) =>
             Task.FromResult(new FSH.Modules.Ai.Services.Sandboxes.Lifecycle.AiSandboxHandle("sbx", "sandbox.test", DateTimeOffset.UtcNow.Add(lifetime), "sit-1", "0.2.10"));
 
         public Task RenewAsync(string instanceId, TimeSpan lifetime, CancellationToken cancellationToken = default) =>
@@ -199,17 +275,32 @@ public sealed class AiAgentFactoryTests
         public System.Net.Http.HttpClient CreateClient(string name) => new();
     }
 
-    private static AiOptions Settings(string? instructions) => new()
+    private static AiOptions Settings(string? instructions, bool configureSandbox = false)
     {
-        Instructions = instructions,
-        DefaultModel = ModelId,
-        Providers = { ["openai"] = new AiProviderOptions { Endpoint = Endpoint, ApiKey = "sk-test" } },
-        Models =
+        AiOptions options = new()
         {
-            [ModelId] = new AiModelOptions { Provider = "openai", Model = ModelId, DisplayName = "Test" },
-            [OtherModelId] = new AiModelOptions { Provider = "openai", Model = OtherModelId, DisplayName = "Other" },
-        },
-    };
+            Instructions = instructions,
+            DefaultModel = ModelId,
+            Providers = { ["openai"] = new AiProviderOptions { Endpoint = Endpoint, ApiKey = "sk-test" } },
+            Models =
+            {
+                [ModelId] = new AiModelOptions { Provider = "openai", Model = ModelId, DisplayName = "Test" },
+                [OtherModelId] = new AiModelOptions { Provider = "openai", Model = OtherModelId, DisplayName = "Other" },
+            },
+        };
+        if (configureSandbox)
+        {
+            options.Sandbox = new AiSandboxOptions
+            {
+                Backend = AiSandboxOptions.AgsxBackend,
+                Domain = "sandbox.test",
+                ApiKey = "sbx-test",
+                Template = "base",
+            };
+        }
+
+        return options;
+    }
 
     private async Task<Guid> SeedAsync(AiDbContext db)
     {

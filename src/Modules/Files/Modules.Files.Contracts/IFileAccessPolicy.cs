@@ -21,6 +21,13 @@ public interface IFileAccessPolicy
     Task<bool> CanDeleteAsync(FileAccessContext context, string currentUserId, CancellationToken cancellationToken);
 
     /// <summary>
+    /// Whether the caller may replace content or restore a historical revision. Defaults to the
+    /// delete rule so existing owner policies keep their current authorization semantics.
+    /// </summary>
+    Task<bool> CanModifyAsync(FileAccessContext context, string currentUserId, CancellationToken cancellationToken)
+        => CanDeleteAsync(context, currentUserId, cancellationToken);
+
+    /// <summary>
     /// Whether the caller may change a file's <see cref="FileAccessContext.Visibility"/> after
     /// upload. Defaults to the same rule as <see cref="CanDeleteAsync"/> — only the uploader.
     /// Modules whose files are tied to a domain entity (Catalog product images, Chat attachments)

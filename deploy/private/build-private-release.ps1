@@ -8,7 +8,7 @@
 # the "no source in the image" claim is about the folder contents, not about a Dockerfile nobody reads.
 #
 # Usage (from the repository root):
-#   pwsh -File deploy/private/build-private-release.ps1 -Version 10.1.0
+#   pwsh -File deploy/private/build-private-release.ps1 -Version 11.0.0
 param(
     [Parameter(Mandatory = $true)][string]$Version,
     [string]$OutputRoot = "artifacts/private",
@@ -70,6 +70,7 @@ $forbiddenAssemblies = @(
     "FSH.Modules.Multitenancy.Management.dll",
     "FSH.Modules.Identity.Management.dll",
     "FSH.Modules.Notifications.Platform.dll",
+    "FSH.Modules.Ai.Platform.dll",
     "FSH.Platform.Migrations.PostgreSQL.dll",
     "FSH.Starter.Api.dll",
     "FSH.Licensing.Signer.dll",
@@ -117,7 +118,7 @@ $manifest = [ordered]@{
     singleTenant           = $true
     modulesLoaded          = @(
         "Identity", "Multitenancy", "Auditing", "Files", "Webhooks",
-        "Catalog", "Tickets", "Chat", "Notifications", "Private.Licensing", "Private.Owner"
+        "Catalog", "Tickets", "Chat", "Notifications", "Ai", "Private.Licensing", "Private.Owner"
     )
     excludedAssemblies     = $forbiddenAssemblies
     apiAssemblyCount       = $apiDlls.Count

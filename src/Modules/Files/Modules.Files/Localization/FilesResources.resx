@@ -115,6 +115,21 @@
   <data name="Files.VisibilityInvalid" xml:space="preserve">
     <value>Visibility must be Public or Private.</value>
   </data>
+  <data name="Files.RevisionNotFound" xml:space="preserve">
+    <value>File revision not found.</value>
+  </data>
+  <data name="Files.NotAllowedToModify" xml:space="preserve">
+    <value>You are not allowed to modify this file.</value>
+  </data>
+  <data name="Files.NotAvailable" xml:space="preserve">
+    <value>File is not available.</value>
+  </data>
+  <data name="Files.PendingRevisionExists" xml:space="preserve">
+    <value>File already has a pending revision.</value>
+  </data>
+  <data name="Files.UploadRejected" xml:space="preserve">
+    <value>Upload was rejected by the file scanner.</value>
+  </data>
   <data name="FileAssetStatus.PendingUpload" xml:space="preserve">
     <value>Pending upload</value>
   </data>

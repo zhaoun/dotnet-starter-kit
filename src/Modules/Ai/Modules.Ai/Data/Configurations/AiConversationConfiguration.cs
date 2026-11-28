@@ -14,6 +14,7 @@ public sealed class AiConversationConfiguration : IEntityTypeConfiguration<AiCon
 
         builder.Property(x => x.Title).IsRequired().HasMaxLength(200);
         builder.Property(x => x.Status).HasConversion<string>().HasMaxLength(32);
+        builder.Property(x => x.ApprovalMode).HasConversion<string>().HasMaxLength(32);
         builder.Property(x => x.ModelId).HasMaxLength(128);
 
         // Session-resumption state. SessionState is a serialized agent session and stays unbounded on

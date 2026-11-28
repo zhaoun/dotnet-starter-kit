@@ -40,6 +40,14 @@ if (builder.Environment.IsProduction())
     Require(config, "CachingOptions:Redis");
     Require(config, "JwtOptions:SigningKey");
 
+    if (!string.Equals(config["Storage:Provider"], "s3", StringComparison.OrdinalIgnoreCase))
+    {
+        throw new InvalidOperationException("Storage:Provider must be 's3' in Production; local storage is development-only.");
+    }
+
+    Require(config, "Storage:S3:Bucket");
+    Require(config, "Storage:S3:PresignServiceUrl");
+
     // Password-reset / confirmation links are built from this; without it those flows can only 500.
     // Absolute http(s) only: on Unix, Uri.TryCreate also accepts "/path" as a file:// URI.
     if (!Uri.TryCreate(config["FrontendOptions:DefaultOrigin"], UriKind.Absolute, out Uri? defaultOrigin)
@@ -74,6 +82,7 @@ builder.Services.AddMediator(o =>
         typeof(FSH.Modules.Chat.ChatModule),
         typeof(FSH.Modules.Ai.Contracts.AiContractsMarker),
         typeof(FSH.Modules.Ai.AiModule),
+        typeof(FSH.Modules.Ai.Platform.AiPlatformModule),
         typeof(FSH.Modules.Notifications.Contracts.v1.Commands.MarkNotificationReadCommand),
         typeof(FSH.Modules.Notifications.NotificationsModule),
         typeof(FSH.Modules.Notifications.Platform.NotificationsPlatformModule),
@@ -95,6 +104,7 @@ var moduleAssemblies = new Assembly[]
     typeof(TicketsModule).Assembly,
     typeof(FSH.Modules.Chat.ChatModule).Assembly,
     typeof(FSH.Modules.Ai.AiModule).Assembly,
+    typeof(FSH.Modules.Ai.Platform.AiPlatformModule).Assembly,
     typeof(FSH.Modules.Notifications.NotificationsModule).Assembly,
     typeof(FSH.Modules.Notifications.Platform.NotificationsPlatformModule).Assembly,
 };

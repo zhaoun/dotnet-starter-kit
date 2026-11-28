@@ -59,7 +59,7 @@ public sealed class AiChatClientFactory : IAiChatClientFactory
         IOptions<AiOptions> options,
         IAiSecretProtector secretProtector,
         ILogger<AiChatClientFactory> logger)
-        : this(options, secretProtector, logger, BuildOpenAiChatClient)
+        : this(options, secretProtector, logger, resolved => BuildOpenAiChatClient(resolved, logger))
     {
     }
 
@@ -127,7 +127,6 @@ public sealed class AiChatClientFactory : IAiChatClientFactory
             apiKey,
             trimmedModel,
             model!.TimeoutSeconds ?? _options.TimeoutSeconds,
-            _options.MaxIterations,
             Hash(trimmedEndpoint));
     }
 
@@ -152,7 +151,7 @@ public sealed class AiChatClientFactory : IAiChatClientFactory
     private static string Hash(string value) =>
         Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
 
-    private static IChatClient BuildOpenAiChatClient(AiResolvedProvider resolved)
+    private static IChatClient BuildOpenAiChatClient(AiResolvedProvider resolved, ILogger<AiChatClientFactory> logger)
     {
 #pragma warning disable CA2000 // Ownership transfers to the returned client: OpenAIClient -> ChatClient
                                // -> OpenAIChatClient is a single pipeline, cached for the process lifetime.
@@ -160,6 +159,7 @@ public sealed class AiChatClientFactory : IAiChatClientFactory
         {
             Endpoint = new Uri(resolved.Endpoint),
             NetworkTimeout = TimeSpan.FromSeconds(resolved.TimeoutSeconds),
+            Transport = new AiReasoningPipelineTransport(new HttpClient(), logger),
         };
 
         var openAiClient = new OpenAIClient(new ApiKeyCredential(resolved.ApiKey), openAiOptions);

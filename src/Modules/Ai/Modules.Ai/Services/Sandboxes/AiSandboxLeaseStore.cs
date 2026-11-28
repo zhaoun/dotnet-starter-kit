@@ -54,8 +54,6 @@ public sealed class AiSandboxLeaseStore(
 
         if (lease is { Status: AiLeaseStatus.Suspended })
         {
-            // A suspended sandbox cannot run anything; the workspace survives, so waking it is
-            // cheaper than building a new one.
             await ResumeAsync(lease.Id, cancellationToken).ConfigureAwait(false);
             await db.Entry(lease).ReloadAsync(cancellationToken).ConfigureAwait(false);
             return lease;
@@ -66,25 +64,27 @@ public sealed class AiSandboxLeaseStore(
             return lease;
         }
 
-        await WaitForCapacityAsync(cancellationToken).ConfigureAwait(false);
+        if (lease is { Status: AiLeaseStatus.Releasing }
+            || (lease is { Status: AiLeaseStatus.Active or AiLeaseStatus.Expired } && lease.SandboxId is not null))
+        {
+            await ReleaseAsync(lease.Id, cancellationToken).ConfigureAwait(false);
+            await db.Entry(lease).ReloadAsync(cancellationToken).ConfigureAwait(false);
+        }
 
-        // Create and release go through the same lifecycle so one plane owns the sandbox's whole
-        // life; mixing them (data plane to create, management to stop) works by accident.
-        AiSandboxHandle handle = await lifecycle
-            .StartAsync(settings.Template!.Trim(), lifetime, cancellationToken).ConfigureAwait(false);
-        DateTime now = DateTime.UtcNow;
+        await WaitForCapacityAsync(cancellationToken).ConfigureAwait(false);
 
         if (lease is null)
         {
-            lease = AiSandboxLease.Start(
-                conversationId, settings.Backend!.Trim(), handle.InstanceId, handle.Domain, now, lifetime, IdleGrace);
+            lease = AiSandboxLease.CreatePending(conversationId, settings.Backend!.Trim(), DateTime.UtcNow);
             await db.AiSandboxLeases.AddAsync(lease, cancellationToken).ConfigureAwait(false);
-        }
-        else
-        {
-            lease.Attach(settings.Backend!.Trim(), handle.InstanceId, handle.Domain, now, lifetime, IdleGrace);
+            await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         }
 
+        string clientToken = $"ai-{lease.Id:N}-{lease.Version}";
+        AiSandboxHandle handle = await lifecycle
+            .StartAsync(settings.Template!.Trim(), lifetime, clientToken, cancellationToken).ConfigureAwait(false);
+        DateTime now = DateTime.UtcNow;
+        lease.Attach(settings.Backend!.Trim(), handle.InstanceId, handle.Domain, now, lifetime, IdleGrace);
         lease.SetExecutionCredential(protector.Protect(handle.EnvdToken), handle.EnvdVersion);
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         return lease;
@@ -133,6 +133,27 @@ public sealed class AiSandboxLeaseStore(
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Keeps an active lease alive for one in-flight tool operation. The idle reaper must not park a
+    /// sandbox while a command or file transfer is still running, even when the operation exceeds the
+    /// normal idle grace.
+    /// </summary>
+    public async Task KeepAliveAsync(Guid leaseId, TimeSpan duration, CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(duration, TimeSpan.Zero);
+
+        AiSandboxLease? lease = await db.AiSandboxLeases
+            .FirstOrDefaultAsync(l => l.Id == leaseId, cancellationToken)
+            .ConfigureAwait(false);
+        if (lease is not { Status: AiLeaseStatus.Active })
+        {
+            return;
+        }
+
+        lease.Touch(DateTime.UtcNow, duration);
+        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+    }
+
     /// <summary>Push the expiry out before the vendor reclaims the sandbox.</summary>
     public async Task<bool> RenewAsync(Guid leaseId, CancellationToken cancellationToken = default)
     {
@@ -145,13 +166,12 @@ public sealed class AiSandboxLeaseStore(
         }
 
         TimeSpan lifetime = Lifetime;
-        lease.Renew(DateTime.UtcNow, lifetime);
-
         if (lease.SandboxId is not null)
         {
             await lifecycle.RenewAsync(lease.SandboxId, lifetime, cancellationToken).ConfigureAwait(false);
         }
 
+        lease.Renew(DateTime.UtcNow, lifetime);
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         return true;
     }
@@ -179,9 +199,9 @@ public sealed class AiSandboxLeaseStore(
         }
 
         await MakePausedRoomAsync(cancellationToken).ConfigureAwait(false);
+        await lifecycle.SuspendAsync(lease.SandboxId, cancellationToken).ConfigureAwait(false);
         lease.Suspend(DateTime.UtcNow);
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await lifecycle.SuspendAsync(lease.SandboxId, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -239,19 +259,29 @@ public sealed class AiSandboxLeaseStore(
     {
         AiSandboxLease? lease = await db.AiSandboxLeases
             .FirstOrDefaultAsync(l => l.Id == leaseId, cancellationToken).ConfigureAwait(false);
-        if (lease is null)
+        if (lease is null or { Status: AiLeaseStatus.Released })
         {
             return;
         }
 
         string? sandboxId = lease.SandboxId;
+        if (sandboxId is null)
+        {
+            if (lease.Status is AiLeaseStatus.Pending)
+            {
+                throw new InvalidOperationException("The sandbox creation is still pending.");
+            }
+
+            lease.Release(DateTime.UtcNow);
+            await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        lease.BeginRelease(DateTime.UtcNow);
+        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await lifecycle.ReleaseAsync(sandboxId, cancellationToken).ConfigureAwait(false);
         lease.Release(DateTime.UtcNow);
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-
-        if (sandboxId is not null)
-        {
-            await lifecycle.ReleaseAsync(sandboxId, cancellationToken).ConfigureAwait(false);
-        }
     }
 
     /// <summary>

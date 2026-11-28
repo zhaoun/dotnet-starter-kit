@@ -37,6 +37,23 @@ public sealed class AiSandboxLeaseStoreTests
     }
 
     [Fact]
+    public async Task KeepAlive_Should_Extend_The_Idle_Deadline_For_An_In_Flight_Operation()
+    {
+        await using AiDbContext db = _harness.CreateContext();
+        FakeLifecycle lifecycle = new();
+        AiSandboxLeaseStore store = Store(db, lifecycle);
+        AiSandboxLease lease = await store.AcquireAsync(Guid.CreateVersion7(), CancellationToken.None);
+        DateTime before = lease.SuspendDueAtUtc;
+
+        await store.KeepAliveAsync(lease.Id, TimeSpan.FromMinutes(3), CancellationToken.None);
+
+        AiSandboxLease stored = await db.AiSandboxLeases.AsNoTracking().SingleAsync(l => l.Id == lease.Id);
+        stored.SuspendDueAtUtc.ShouldBeGreaterThan(before);
+        stored.LastActivityAtUtc.ShouldNotBeNull();
+        lifecycle.Renewed.ShouldBe(0, "activity protection is local; vendor renewal remains the heartbeat job's job");
+    }
+
+    [Fact]
     public async Task Release_Should_Detach_The_Sandbox_And_Be_Safe_To_Repeat()
     {
         await using AiDbContext db = _harness.CreateContext();
@@ -168,6 +185,18 @@ public sealed class AiSandboxLeaseStoreTests
 
         public int Released { get; private set; }
 
+        public int ReleaseAttempts { get; private set; }
+
+        public int Renewed { get; private set; }
+
+        public List<string> StartTokens { get; } = [];
+
+        public Exception? StartException { get; set; }
+
+        public Exception? ReleaseException { get; set; }
+
+        public Exception? SuspendException { get; set; }
+
         public int QuotaReads { get; private set; }
 
         public int MaxConcurrent { get; set; }
@@ -175,18 +204,35 @@ public sealed class AiSandboxLeaseStoreTests
         public int InUse { get; set; }
 
         public Task<AiSandboxHandle> StartAsync(
-            string templateName, TimeSpan lifetime, CancellationToken cancellationToken = default)
+            string templateName, TimeSpan lifetime, string clientToken, CancellationToken cancellationToken = default)
         {
             Started++;
+            StartTokens.Add(clientToken);
+            if (StartException is { } startException)
+            {
+                StartException = null;
+                throw startException;
+            }
+
             return Task.FromResult(new AiSandboxHandle($"sbx-{Started}", "sandbox.test", DateTimeOffset.UtcNow.Add(lifetime), "sit-1", "0.2.10"));
         }
 
         public Task RenewAsync(
-            string instanceId, TimeSpan lifetime, CancellationToken cancellationToken = default) =>
-            Task.CompletedTask;
+            string instanceId, TimeSpan lifetime, CancellationToken cancellationToken = default)
+        {
+            Renewed++;
+            return Task.CompletedTask;
+        }
 
         public Task ReleaseAsync(string instanceId, CancellationToken cancellationToken = default)
         {
+            ReleaseAttempts++;
+            if (ReleaseException is { } releaseException)
+            {
+                ReleaseException = null;
+                throw releaseException;
+            }
+
             Released++;
             return Task.CompletedTask;
         }
@@ -207,6 +253,12 @@ public sealed class AiSandboxLeaseStoreTests
 
         public Task SuspendAsync(string instanceId, CancellationToken cancellationToken = default)
         {
+            if (SuspendException is { } suspendException)
+            {
+                SuspendException = null;
+                throw suspendException;
+            }
+
             Suspended++;
             return Task.CompletedTask;
         }
@@ -216,6 +268,114 @@ public sealed class AiSandboxLeaseStoreTests
             Resumed++;
             return Task.CompletedTask;
         }
+    }
+
+    [Fact]
+    public async Task Acquire_Should_Reacquire_A_Released_Conversation_Without_Leaking_The_New_Sandbox()
+    {
+        // Arrange
+        await using AiDbContext db = _harness.CreateContext();
+        FakeLifecycle lifecycle = new();
+        AiSandboxLeaseStore store = Store(db, lifecycle);
+        Guid conversationId = Guid.CreateVersion7();
+        AiSandboxLease first = await store.AcquireAsync(conversationId, CancellationToken.None);
+        await store.ReleaseAsync(first.Id, CancellationToken.None);
+
+        // Act
+        AiSandboxLease second = await store.AcquireAsync(conversationId, CancellationToken.None);
+
+        // Assert
+        second.Id.ShouldBe(first.Id);
+        second.Status.ShouldBe(AiLeaseStatus.Active);
+        second.SandboxId.ShouldBe("sbx-2");
+        lifecycle.Started.ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task Acquire_Should_Reuse_The_Same_Idempotency_Token_When_Creation_Fails()
+    {
+        // Arrange
+        await using AiDbContext db = _harness.CreateContext();
+        FakeLifecycle lifecycle = new() { StartException = new HttpRequestException("temporary failure") };
+        AiSandboxLeaseStore store = Store(db, lifecycle);
+        Guid conversationId = Guid.CreateVersion7();
+
+        // Act
+        await Should.ThrowAsync<HttpRequestException>(
+            () => store.AcquireAsync(conversationId, CancellationToken.None));
+        AiSandboxLease pending = await db.AiSandboxLeases.AsNoTracking()
+            .SingleAsync(l => l.ConversationId == conversationId);
+        AiSandboxLease acquired = await store.AcquireAsync(conversationId, CancellationToken.None);
+
+        // Assert
+        pending.Status.ShouldBe(AiLeaseStatus.Pending);
+        pending.SandboxId.ShouldBeNull();
+        acquired.Status.ShouldBe(AiLeaseStatus.Active);
+        lifecycle.StartTokens.Count.ShouldBe(2);
+        lifecycle.StartTokens[1].ShouldBe(lifecycle.StartTokens[0]);
+    }
+
+    [Fact]
+    public async Task Release_Should_Keep_The_Sandbox_Id_For_Retry_When_The_Vendor_Stop_Fails()
+    {
+        // Arrange
+        await using AiDbContext db = _harness.CreateContext();
+        FakeLifecycle lifecycle = new() { ReleaseException = new HttpRequestException("stop failed") };
+        AiSandboxLeaseStore store = Store(db, lifecycle);
+        AiSandboxLease lease = await store.AcquireAsync(Guid.CreateVersion7(), CancellationToken.None);
+        string sandboxId = lease.SandboxId.ShouldNotBeNull();
+
+        // Act
+        await Should.ThrowAsync<HttpRequestException>(() => store.ReleaseAsync(lease.Id, CancellationToken.None));
+        AiSandboxLease releasing = await db.AiSandboxLeases.AsNoTracking().SingleAsync(l => l.Id == lease.Id);
+        await store.ReleaseAsync(lease.Id, CancellationToken.None);
+
+        // Assert
+        releasing.Status.ShouldBe(AiLeaseStatus.Releasing);
+        releasing.SandboxId.ShouldBe(sandboxId);
+        AiSandboxLease released = await db.AiSandboxLeases.AsNoTracking().SingleAsync(l => l.Id == lease.Id);
+        released.Status.ShouldBe(AiLeaseStatus.Released);
+        released.SandboxId.ShouldBeNull();
+        lifecycle.ReleaseAttempts.ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task Suspend_Should_Keep_The_Lease_Active_When_The_Vendor_Pause_Fails()
+    {
+        // Arrange
+        await using AiDbContext db = _harness.CreateContext();
+        FakeLifecycle lifecycle = new() { SuspendException = new HttpRequestException("pause failed") };
+        AiSandboxLeaseStore store = Store(db, lifecycle, pause: true);
+        AiSandboxLease lease = await store.AcquireAsync(Guid.CreateVersion7(), CancellationToken.None);
+
+        // Act
+        await Should.ThrowAsync<HttpRequestException>(() => store.SuspendAsync(lease.Id, CancellationToken.None));
+
+        // Assert
+        AiSandboxLease stored = await db.AiSandboxLeases.AsNoTracking().SingleAsync(l => l.Id == lease.Id);
+        stored.Status.ShouldBe(AiLeaseStatus.Active);
+        stored.SandboxId.ShouldBe(lease.SandboxId);
+    }
+
+    [Fact]
+    public async Task Acquire_Should_Release_An_Expired_Sandbox_Before_Creating_Its_Replacement()
+    {
+        // Arrange
+        await using AiDbContext db = _harness.CreateContext();
+        FakeLifecycle lifecycle = new();
+        AiSandboxLeaseStore store = Store(db, lifecycle);
+        Guid conversationId = Guid.CreateVersion7();
+        AiSandboxLease lease = await store.AcquireAsync(conversationId, CancellationToken.None);
+        lease.Expire(DateTime.UtcNow);
+        await db.SaveChangesAsync(CancellationToken.None);
+
+        // Act
+        AiSandboxLease replacement = await store.AcquireAsync(conversationId, CancellationToken.None);
+
+        // Assert
+        lifecycle.Released.ShouldBe(1);
+        replacement.SandboxId.ShouldBe("sbx-2");
+        replacement.Status.ShouldBe(AiLeaseStatus.Active);
     }
 
     [Fact]

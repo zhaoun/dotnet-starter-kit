@@ -11,6 +11,9 @@ public sealed class FileAssetConfiguration : IEntityTypeConfiguration<FileAsset>
         ArgumentNullException.ThrowIfNull(builder);
         builder.ToTable("FileAssets");
         builder.HasKey(x => x.Id);
+        // Finbuckle's default-on tenant isolation stores TenantId as shadow state. Declare its type
+        // before using it in the composite snapshot-key index.
+        builder.Property<string>("TenantId").IsRequired();
 
         builder.Property(x => x.OwnerType).IsRequired().HasMaxLength(64);
         builder.Property(x => x.OwnerId);
@@ -23,6 +26,8 @@ public sealed class FileAssetConfiguration : IEntityTypeConfiguration<FileAsset>
         builder.Property(x => x.Status).HasConversion<int>().IsRequired();
         builder.Property(x => x.ScanStatus).HasConversion<int>().IsRequired();
         builder.Property(x => x.UploadDeadline);
+        builder.Property(x => x.CurrentRevisionId);
+        builder.Property(x => x.CurrentVersionNumber);
         builder.Property(x => x.CreatedByUserId).IsRequired().HasMaxLength(64);
         builder.Property(x => x.CreatedAtUtc).IsRequired();
         builder.Property(x => x.UpdatedAtUtc);
@@ -38,9 +43,18 @@ public sealed class FileAssetConfiguration : IEntityTypeConfiguration<FileAsset>
             .HasDatabaseName("IX_FileAsset_Status");
         builder.HasIndex(x => new { x.IsDeleted, x.DeletedOnUtc })
             .HasDatabaseName("IX_FileAsset_Deletion");
-        // Unique on StorageKey across live rows only — a soft-deleted row's key should not block
-        // a subsequent upload that happens to choose the same path (rare, but possible).
-        builder.HasIndex(x => x.StorageKey)
+        builder.HasMany(x => x.Revisions)
+            .WithOne()
+            .HasForeignKey(x => x.FileAssetId)
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<FileRevision>()
+            .WithMany()
+            .HasForeignKey(x => x.CurrentRevisionId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        // The current snapshot stays unique per tenant for legacy assets. Revision StorageKey values
+        // are deliberately non-unique because a restore reuses its source object.
+        builder.HasIndex(nameof(FileAsset.StorageKey), "TenantId")
             .IsUnique()
             .HasFilter("\"IsDeleted\" = FALSE")
             .HasDatabaseName("UX_FileAsset_StorageKey");

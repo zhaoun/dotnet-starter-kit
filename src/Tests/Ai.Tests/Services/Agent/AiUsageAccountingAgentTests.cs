@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using Ai.Tests.Spikes;
 using Ai.Tests.Support;
 using FSH.Framework.Core.Context;
 using FSH.Modules.Ai.Contracts.Dtos;
@@ -84,6 +85,65 @@ public sealed class AiUsageAccountingAgentTests
         // nothing else would have written it.
         (await db.AiMessages.CountAsync(m => m.ConversationId == id && m.Role == AiMessageRole.User))
             .ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task Limit_summary_abort_should_record_the_partial_summary_and_usage()
+    {
+        await using AiDbContext db = _harness.CreateContext();
+        Guid id = await SeedAsync(db);
+        AiAgentSessionContext context = new() { ConversationId = id, ModelId = "vendor-model" };
+        using CancellationTokenSource cancellation = new();
+        using ScriptedChatClient client = new(
+            "read_file",
+            "call-1",
+            "a.txt",
+            toolIterations: 1,
+            streamingSummaryFailure: new OperationCanceledException(),
+            summaryUsage: new UsageDetails { InputTokenCount = 9, OutputTokenCount = 4 },
+            streamingSummaryCancellation: cancellation);
+        using IterationLimitSummaryChatClient wrapper = new(client, maxIterations: 1);
+        AIAgent inner = wrapper.AsHarnessAgent(new HarnessAgentOptions
+        {
+            Name = "accounting-limit-test",
+            ChatOptions = new ChatOptions
+            {
+                Tools =
+                [
+                    AIFunctionFactory.Create(
+                        (string path, string content) => "read",
+                        "read_file",
+                        "Reads a test file."),
+                ],
+            },
+            MaximumIterationsPerRequest = 1,
+            DisableTodoProvider = true,
+            DisableAgentModeProvider = true,
+            DisableFileMemory = true,
+            DisableAgentSkillsProvider = true,
+            DisableWebSearch = true,
+            DisableOpenTelemetry = true,
+        });
+        var writer = new AiTranscriptWriter(db, Microsoft.Extensions.Logging.Abstractions.NullLogger<AiTranscriptWriter>.Instance);
+        AIAgent agent = new AiUsageAccountingAgent(inner, db, _currentUser, context, writer);
+
+        await Should.ThrowAsync<OperationCanceledException>(async () =>
+        {
+            await foreach (AgentResponseUpdate _ in agent.RunStreamingAsync("hi", await agent.CreateSessionAsync(), cancellationToken: cancellation.Token))
+            {
+                // Drain until the scripted cancellation.
+            }
+        });
+
+        cancellation.IsCancellationRequested.ShouldBeTrue();
+        db.ChangeTracker.Clear();
+        AiTokenUsage usage = await db.AiTokenUsages.AsNoTracking().SingleAsync(u => u.ConversationId == id);
+        usage.InputTokens.ShouldBe(9);
+        usage.OutputTokens.ShouldBe(4);
+        List<AiMessage> rows = await db.AiMessages.AsNoTracking()
+            .Where(m => m.ConversationId == id && m.Role == AiMessageRole.Assistant)
+            .ToListAsync();
+        rows.ShouldContain(m => m.Content == "partial");
     }
 
     private AiUsageAccountingAgent Wrap(AiDbContext db, AiAgentSessionContext context, IChatClient client) =>

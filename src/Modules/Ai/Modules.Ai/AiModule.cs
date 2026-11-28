@@ -8,6 +8,7 @@ using FSH.Framework.Shared.Multitenancy;
 using FSH.Framework.Web.HttpResilience;
 using FSH.Framework.Web.Modules;
 using FSH.Modules.Ai.Contracts.Authorization;
+using FSH.Modules.Ai.Contracts.Services;
 using FSH.Modules.Ai.Data;
 using FSH.Modules.Ai.Jobs;
 using FSH.Modules.Ai.Features.v1.Ai.CreateAiConversation;
@@ -30,6 +31,8 @@ using FSH.Modules.Ai.Services;
 using FSH.Modules.Ai.Services.Agent;
 using FSH.Modules.Ai.Services.Agent.Tools;
 using FSH.Modules.Ai.Services.Sandboxes;
+using FSH.Modules.Ai.Services.Sandboxes.Monitoring;
+using FSH.Modules.Ai.Services.RuntimeSettings;
 using Hangfire;
 using Microsoft.Agents.AI;
 using Microsoft.Agents.AI.Hosting;
@@ -88,6 +91,7 @@ public sealed class AiModule : IModule
         builder.Services.AddHeroDbContext<AiDbContext>();
         builder.Services.AddScoped<IDbInitializer, AiDbInitializer>();
         builder.Services.AddSingleton<IAiSecretProtector, AiSecretProtector>();
+        builder.Services.AddScoped<Contracts.RuntimeSettings.IAiRuntimeSettingsProvider, AiOptionsRuntimeSettingsProvider>();
         // Singleton: the factory holds the built-client cache and takes the tenant as an argument, so
         // it has no per-request state. One OpenAIClient pipeline per provider config, not per turn.
         // Registered as itself too, because the agent factory needs the resolved provider (endpoint
@@ -103,10 +107,13 @@ public sealed class AiModule : IModule
         builder.Services.AddScoped<AiChatHistoryProvider>();
         builder.Services.AddScoped<IAiAgentFactory, AiAgentFactory>();
         builder.Services.AddScoped<AiAgentRunPreflight>();
+        builder.Services.AddSingleton<FSH.Modules.Ai.Services.Agent.Extensions.AiExtensionCatalog>();
+        builder.Services.AddScoped<FSH.Modules.Ai.Services.Agent.Extensions.AiExtensionRuntime>();
+        builder.Services.AddScoped<FSH.Modules.Ai.Features.v1.Ai.Extensions.AiExtensionService>();
 
-        // Sandbox: one client, one run-scoped session. The session is IAsyncDisposable, so the request
-        // scope kills the sandbox it created. Registration is unconditional — whether the agent gets
-        // file tools is decided by the capability gate in AiAgentFactory, not by DI.
+        // Sandbox: one client, one lease per conversation. Leases outlive the request; the renewal
+        // and reaper jobs keep live work warm and release idle work. Registration is unconditional —
+        // whether the agent gets file tools is decided by the capability gate in AiAgentFactory.
         builder.Services.AddHttpClient(AiSandboxClient.HttpClientName)
             .AddHeroResilience(builder.Configuration);
         // No resilience pipeline here: a retried command is a script that ran twice, and the standard
@@ -115,8 +122,19 @@ public sealed class AiModule : IModule
         builder.Services.AddHttpClient(AiSandboxClient.ExecutionHttpClientName)
             .ConfigureHttpClient(c => c.Timeout = System.Threading.Timeout.InfiniteTimeSpan);
         builder.Services.AddScoped<AiSandboxClient>();
+        builder.Services.AddScoped<IAiSandboxToolManager, AiSandboxToolManager>();
+        builder.Services.AddScoped<IAgsSandboxToolGateway, AgsSandboxToolGateway>();
         builder.Services.AddScoped<AiSandboxCapabilityProbe>();
         builder.Services.AddScoped<AiSandboxLeaseStore>();
+        builder.Services.AddSingleton<IAiSandboxDeploymentIdentity, AiSandboxDeploymentIdentity>();
+        builder.Services.AddSingleton<IAiSandboxMonitoringStore, AiSandboxMonitoringStore>();
+        builder.Services.AddSingleton<IAiSandboxJobHeartbeatRecorder, AiSandboxJobHeartbeatRecorder>();
+        builder.Services.AddScoped<AiSandboxMonitoringCollector>();
+        if (string.Equals(limits.Sandbox.Backend?.Trim(), AiSandboxOptions.AgsxBackend, StringComparison.OrdinalIgnoreCase))
+        {
+            builder.Services.AddScoped<IAiSandboxInventory, AgsSandboxInventory>();
+        }
+
         // The management plane is vendor-specific; the data plane is E2B-shaped for everyone. Which
         // lifecycle the lease uses follows the configured backend, decided once per request.
         builder.Services.AddScoped<FSH.Modules.Ai.Services.Sandboxes.Lifecycle.IAiSandboxClientFactory,
@@ -212,6 +230,7 @@ public sealed class AiModule : IModule
         group.MapGetAiSandboxStatusEndpoint();
         group.MapCreateAiSandboxProbeEndpoint();
         group.MapUpdateAiConversationEndpoint();
+        group.MapSetAiConversationApprovalModeEndpoint();
         group.MapGetAiConversationEndpoint();
         group.MapDeleteAiConversationEndpoint();
 
@@ -226,20 +245,26 @@ public sealed class AiModule : IModule
             new RecurringJobOptions { TimeZone = TimeZoneInfo.Utc });
 
         // Renewal is the heartbeat that keeps a long run's workspace alive; the reaper is the
-        // backstop for whatever renewal missed. Both sweep every tenant from a job, so neither is
-        // allowed to enqueue anything from a migration or seed path.
+        // backstop for whatever renewal missed. With the template's five-minute minimum timeout both
+        // run every minute so an idle lease is parked before the vendor reclaims it.
         jobManager?.AddOrUpdate<SandboxRenewalJob>(
             "ai-sandbox-renewal",
             j => j.RunAsync(CancellationToken.None),
-            "*/5 * * * *",
+            "* * * * *",
             new RecurringJobOptions { TimeZone = TimeZoneInfo.Utc });
 
-        // Every five minutes, matching renewal: an idle conversation must stop billing within
-        // minutes, not whenever the hourly sweep happens to run.
+        // Every minute, matching renewal: an idle conversation must stop billing within minutes,
+        // not whenever the hourly sweep happens to run.
         jobManager?.AddOrUpdate<SandboxReaperJob>(
             "ai-sandbox-reaper",
             j => j.RunAsync(CancellationToken.None),
-            "*/5 * * * *",
+            "* * * * *",
+            new RecurringJobOptions { TimeZone = TimeZoneInfo.Utc });
+
+        jobManager?.AddOrUpdate<SandboxMonitoringJob>(
+            "ai-sandbox-monitoring",
+            j => j.RunAsync(CancellationToken.None),
+            "*/2 * * * *",
             new RecurringJobOptions { TimeZone = TimeZoneInfo.Utc });
     }
 

@@ -4,6 +4,7 @@ using FSH.Framework.Shared.Multitenancy;
 using FSH.Modules.Ai.Data;
 using FSH.Modules.Ai.Domain;
 using FSH.Modules.Ai.Services.Sandboxes;
+using FSH.Modules.Ai.Services.Sandboxes.Monitoring;
 using Hangfire;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -22,10 +23,27 @@ namespace FSH.Modules.Ai.Jobs;
 /// </summary>
 public sealed class SandboxReaperJob(
     IServiceScopeFactory scopeFactory,
+    IAiSandboxJobHeartbeatRecorder heartbeatRecorder,
     ILogger<SandboxReaperJob> logger)
 {
     [AutomaticRetry(Attempts = 3, DelaysInSeconds = [30, 120, 600])]
     public async Task RunAsync(CancellationToken cancellationToken)
+    {
+        const string jobName = "sandbox-reaper";
+        await heartbeatRecorder.StartedAsync(jobName, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await RunCoreAsync(cancellationToken).ConfigureAwait(false);
+            await heartbeatRecorder.SucceededAsync(jobName, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception)
+        {
+            await heartbeatRecorder.FailedAsync(jobName, exception, CancellationToken.None).ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    private async Task RunCoreAsync(CancellationToken cancellationToken)
     {
         List<AppTenantInfo> tenants;
         using (var scope = scopeFactory.CreateScope())
@@ -70,6 +88,7 @@ public sealed class SandboxReaperJob(
             AiSandboxOptions sandbox = settings.Value.Sandbox;
             DateTime now = DateTime.UtcNow;
             DateTime suspendedBefore = now.AddSeconds(-sandbox.SuspendRetentionSeconds);
+            DateTime pendingBefore = now.AddSeconds(-Math.Max(600, sandbox.SandboxTimeoutSeconds * 2));
 
             // Three ways a lease has to move, and only the first is the vendor's own clock:
             //   1. Active past its expiry — our renewal job is down, or it was never renewed. Gone.
@@ -82,7 +101,9 @@ public sealed class SandboxReaperJob(
             List<AiSandboxLease> due = await db.AiSandboxLeases
                 .Where(l => (l.Status == AiLeaseStatus.Active && l.ExpiresAtUtc < now)
                     || (l.Status == AiLeaseStatus.Active && l.SuspendDueAtUtc <= now)
-                    || (l.Status == AiLeaseStatus.Suspended && l.SuspendedAtUtc < suspendedBefore))
+                    || (l.Status == AiLeaseStatus.Suspended && l.SuspendedAtUtc < suspendedBefore)
+                    || (l.Status == AiLeaseStatus.Pending && l.CreatedAtUtc < pendingBefore)
+                    || l.Status == AiLeaseStatus.Releasing)
                 .ToListAsync(cancellationToken)
                 .ConfigureAwait(false);
 
@@ -92,16 +113,19 @@ public sealed class SandboxReaperJob(
             foreach (AiSandboxLease lease in due)
             {
                 bool finished = lease.Status is AiLeaseStatus.Suspended
+                    or AiLeaseStatus.Releasing
+                    or AiLeaseStatus.Pending
                     || lease.IsPastExpiry(now)
                     || !canPause;
 
-                if (finished)
+                if (lease.Status is AiLeaseStatus.Pending)
                 {
-                    lease.Expire(now);
+                    lease.Release(now);
                     await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-
-                    // Best effort: the vendor already reclaimed it, and a failure here must not stop
-                    // the rest of the sweep or turn a successful run into an error.
+                    released++;
+                }
+                else if (finished)
+                {
                     await store.ReleaseAsync(lease.Id, cancellationToken).ConfigureAwait(false);
                     released++;
                 }

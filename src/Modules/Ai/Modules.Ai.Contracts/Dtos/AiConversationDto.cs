@@ -44,5 +44,6 @@ public sealed record AiConversationDto(
     DateTime? UpdatedAtUtc,
     int MessageCount,
     string? ModelId,
+    AiApprovalMode ApprovalMode,
     bool FileToolsEnabled,
     AiSandboxRuntimeStatus SandboxStatus);

@@ -1,6 +1,6 @@
 # FullStackHero .NET Starter Kit
 
-> A production-ready modular .NET 10 monolith + two React 19 apps, built for enterprise SaaS.
+> A production-ready modular .NET 11 monolith + two React 19 apps, built for enterprise SaaS and AI products.
 
 This file is the canonical guide for **all** AI coding tools (Claude Code, Gemini CLI, Cursor, Codex, …).
 `CLAUDE.md` and `GEMINI.md` are thin bridges that import this file — edit conventions **here**, not there.
@@ -13,7 +13,7 @@ relevant rule file before working in that area** (see the index below). Keep thi
 A **modular monolith** (Vertical Slice Architecture) backend that ships with two **React + Vite**
 front-ends and a CLI. Multitenancy, auth, auditing, billing, files, chat and more are first-class.
 
-- **Backend** — .NET 10, EF Core 10, PostgreSQL, Redis, JWT + ASP.NET Identity, Finbuckle multitenancy,
+- **Backend** — .NET 11, EF Core 10, PostgreSQL, Redis, JWT + ASP.NET Identity, Finbuckle multitenancy,
   Hangfire, OpenAPI/Scalar, Serilog + OpenTelemetry, .NET Aspire.
 - **Frontends** — `clients/admin` (operator-facing) and `clients/dashboard` (tenant-facing): React 19,
   Vite 8, TypeScript 6, TanStack Query v5, React Router 7, Radix + Tailwind v4 (shadcn-style), SignalR/SSE.
@@ -38,7 +38,7 @@ The `fsh` CLI (Spectre.Console) lives in `src/Tools/CLI`.
 
 | Backend | | Frontend | |
 |---|---|---|---|
-| Framework | .NET 10 / C# latest | Framework | React 19 + Vite 8 + TS 6.x |
+| Framework | .NET 11 / C# latest | Framework | React 19 + Vite 8 + TS 6.x |
 | CQRS | Mediator 3.x (source-gen) | Data | TanStack Query v5 |
 | Validation | FluentValidation 12.x | Routing | React Router 7 |
 | ORM / DB | EF Core 10 / PostgreSQL (Npgsql) | UI | Radix + Tailwind v4 + CVA (shadcn) |
@@ -95,7 +95,7 @@ never by a runtime flag, never by `#if`, and never by hiding platform code insid
 | Plane | Projects | Ships in |
 |---|---|---|
 | **Core** | `Modules.{Identity,Multitenancy,Auditing,Files,Webhooks,Catalog,Tickets,Chat,Notifications,Ai}` (+ Contracts), all `BuildingBlocks`, `FSH.Starter.Migrations.PostgreSQL` | both |
-| **Platform** (SaaS only) | `Modules.Billing*`, `Modules.Multitenancy.Management`, `Modules.Identity.Management`, `Modules.Notifications.Platform`, `FSH.Platform.Migrations.PostgreSQL` | `FSH.Starter.Api` only |
+| **Platform** (SaaS only) | `Modules.Billing*`, `Modules.Multitenancy.Management`, `Modules.Identity.Management`, `Modules.Notifications.Platform`, `Modules.Ai.Platform`, `FSH.Platform.Migrations.PostgreSQL` | `FSH.Starter.Api` only |
 | **Private** (on-prem only) | `Modules.Private.Licensing*`, `Modules.Private.Owner*`, `FSH.Starter.Private.Api`, `FSH.Starter.Private.DbMigrator` | `FSH.Private.slnx` only |
 
 Rules that keep that true (all machine-checked — `src/Tests/Private.Tests` and
@@ -122,7 +122,11 @@ Rules that keep that true (all machine-checked — `src/Tests/Private.Tests` and
 7. **Frontend**: `npm run build:private` in `clients/dashboard` produces `dist.private` from
    `main.private.tsx` → `routes.private.tsx`. Shared modules must not statically import the SaaS route
    table or the billing banner — edition-specific pieces are handed to the shared shell by the entry
-   through `src/lib/edition-surface.ts` (set by `src/edition.saas.tsx`, absent in the private entry).
+   through `src/lib/edition-surface.ts` (set by `src/edition.saas.tsx` and `src/edition.private.tsx`).
+8. **Sandbox monitoring**: the provider-neutral contracts, collector, reconciliation and snapshot live in
+   Core Ai. SaaS cross-tenant endpoints live in `Modules.Ai.Platform`; the private installation's local
+   Owner endpoints live in `Modules.Private.Owner`. A new cloud provider adds a lifecycle/inventory
+   adapter and capability defaults — it does not duplicate the jobs, API, reconciliation or either UI.
 
 `AddHeroPlatform`/`UseHeroPlatform` no longer exist: both hosts call `AddHeroCore`/`UseHeroCore`, and the
 platform modules contribute their own permissions and endpoints when they are loaded.
@@ -152,6 +156,8 @@ Single long-lived branch: **`main`** (the default) — there is **no `develop`**
 7. **Propagate `CancellationToken`** into every EF/IO call; add as `= default` on public service methods.
 8. **Every command handler + paginated query handler needs a validator** (`{Name}Validator`). Enforced by `Architecture.Tests`.
 9. **Frontend: pass per-call data through `mutate(arg)`**, never via state the mutation callbacks close over (execute-time race). See `frontend/shared.md`.
+10. **Production storage is S3-only.** Local static storage is development-only; both hosts fail fast when Production is configured for it.
+11. **AI safety defaults are enforced.** Public sandbox networking and automatic tool approval require explicit operator opt-in; cross-tenant AI monitoring is root-only.
 
 ## Rules index — read the relevant file before you work
 

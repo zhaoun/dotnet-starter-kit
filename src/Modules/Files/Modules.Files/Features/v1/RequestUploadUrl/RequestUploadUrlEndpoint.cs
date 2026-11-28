@@ -1,5 +1,6 @@
 using FSH.Framework.Shared.Identity.Authorization;
 using FSH.Framework.Web.Idempotency;
+using FSH.Modules.Auditing.Contracts;
 using FSH.Modules.Files.Contracts.Authorization;
 using FSH.Modules.Files.Contracts.v1.Commands;
 using Mediator;
@@ -26,6 +27,7 @@ public static class RequestUploadUrlEndpoint
             .WithName("RequestFileUploadUrl")
             .WithSummary("Mint a presigned PUT URL for a file upload")
             .RequirePermission(FilesPermissions.Upload)
-            .WithIdempotency(uploadUrlTtl);
+            .WithIdempotency(uploadUrlTtl)
+            .NoAuditBody();
     }
 }

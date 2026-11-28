@@ -11,14 +11,19 @@ using FSH.Modules.Files.Contracts.Authorization;
 using FSH.Modules.Files.Data;
 using FSH.Modules.Files.Features.v1.ChangeVisibility;
 using FSH.Modules.Files.Features.v1.DeleteFile;
+using FSH.Modules.Files.Features.v1.FinalizeRevisionUpload;
 using FSH.Modules.Files.Features.v1.FinalizeUpload;
 using FSH.Modules.Files.Features.v1.GetFileDownloadUrl;
 using FSH.Modules.Files.Features.v1.GetFileMetadata;
+using FSH.Modules.Files.Features.v1.GetFileRevisionDownloadUrl;
+using FSH.Modules.Files.Features.v1.ListFileRevisions;
 using FSH.Modules.Files.Features.v1.ListMyFiles;
 using FSH.Modules.Files.Features.v1.ListSharedFiles;
 using FSH.Modules.Files.Features.v1.ListTrashedFiles;
+using FSH.Modules.Files.Features.v1.RequestRevisionUploadUrl;
 using FSH.Modules.Files.Features.v1.RequestUploadUrl;
 using FSH.Modules.Files.Features.v1.RestoreFile;
+using FSH.Modules.Files.Features.v1.RestoreFileRevision;
 using FSH.Modules.Files.Jobs;
 using FSH.Modules.Files.Services;
 using Hangfire;
@@ -54,6 +59,7 @@ public sealed class FilesModule : IModule
 
         builder.Services.AddScoped<FileAccessPolicyRegistry>();
         builder.Services.AddScoped<FileStorageRelocator>();
+        builder.Services.AddScoped<FileRevisionPublisher>();
         builder.Services.AddTransient<MigrateLegacyPublicFileKeysJob>();
         // DeleteSupersededObjectHandler: durable removal of objects left behind by a storage move.
         builder.Services.AddIntegrationEventHandlers(typeof(FilesModule).Assembly);
@@ -93,6 +99,11 @@ public sealed class FilesModule : IModule
         group.MapRestoreFileEndpoint();              // POST  /{id}/restore  (literal verb path)
 
         group.MapFinalizeUploadEndpoint();           // POST  /{id}/finalize
+        group.MapRequestRevisionUploadUrlEndpoint(); // POST  /{id}/revisions/upload-url
+        group.MapFinalizeRevisionUploadEndpoint();  // POST  /{id}/revisions/{revisionId}/finalize
+        group.MapListFileRevisionsEndpoint();       // GET   /{id}/revisions
+        group.MapGetFileRevisionDownloadUrlEndpoint(); // GET /{id}/revisions/{revisionId}/url
+        group.MapRestoreFileRevisionEndpoint();     // POST  /{id}/revisions/{revisionId}/restore
         group.MapGetFileDownloadUrlEndpoint();       // GET   /{id}/url
         group.MapChangeFileVisibilityEndpoint();     // PATCH /{id}/visibility
         group.MapGetFileMetadataEndpoint();          // GET   /{id}

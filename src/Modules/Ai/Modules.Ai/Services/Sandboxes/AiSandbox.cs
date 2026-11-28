@@ -14,3 +14,6 @@ public sealed record AiSandbox(
 
 /// <summary>What one command in a sandbox did.</summary>
 public sealed record AiCommandResult(int ExitCode, string Stdout, string Stderr);
+
+/// <summary>A sandbox file stream valid only during the download callback.</summary>
+public sealed record AiSandboxFileContent(Stream Content, long? ContentLength, string? ContentType);

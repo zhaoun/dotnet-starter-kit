@@ -11,6 +11,7 @@ using FSH.Modules.Ai.Domain;
 using FSH.Modules.Ai.Services;
 using FSH.Modules.Ai.Services.Agent;
 using FSH.Modules.Ai.Services.Agent.Tools;
+using FSH.Modules.Ai.Services.Agent.Extensions;
 using FSH.Modules.Ai.Services.Sandboxes;
 using FSH.Modules.Identity.Contracts.Services;
 using Microsoft.Agents.AI;
@@ -202,7 +203,7 @@ public sealed class AgentEndpointWiringProbeTests(ITestOutputHelper output)
 
         // A denial never surfaces as ToolApprovalResponseContent: the framework turns it into a
         // tool result carrying the rejection text. The transcript records that.
-        rows.ShouldContain(m => m.Content.Contains("rejected by the approver", StringComparison.OrdinalIgnoreCase));
+        rows.ShouldContain(m => m.Content.Contains("Tool call invocation rejected.", StringComparison.Ordinal));
 
         // The tool body must never have run: a denial stops at the approval gate, so no degraded
         // sandbox result appears in the transcript.
@@ -336,8 +337,12 @@ public sealed class AgentEndpointWiringProbeTests(ITestOutputHelper output)
         services.AddScoped<AiAgentSessionContext>();
         services.AddScoped<AiTranscriptWriter>();
         services.AddScoped<AiChatHistoryProvider>();
+        services.AddScoped<FSH.Modules.Ai.Contracts.RuntimeSettings.IAiRuntimeSettingsProvider>(
+            _ => new FSH.Modules.Ai.Services.RuntimeSettings.AiOptionsRuntimeSettingsProvider(Options.Create(options)));
         services.AddScoped<IAiAgentFactory, AiAgentFactory>();
         services.AddScoped<AiAgentRunPreflight>();
+        services.AddSingleton<AiExtensionCatalog>();
+        services.AddScoped<AiExtensionRuntime>();
         services.AddScoped<AgentIsolationKeyProvider, AiAgentIsolationKeyProvider>();
         services.AddSingleton(Substitute.For<Mediator.IMediator>());
         services.AddHttpClient(AiSandboxClient.HttpClientName)

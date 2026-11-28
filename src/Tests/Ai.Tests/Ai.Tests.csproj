@@ -29,6 +29,7 @@
 
 	<ItemGroup>
 		<ProjectReference Include="..\..\Modules\Ai\Modules.Ai\Modules.Ai.csproj" />
+		<ProjectReference Include="..\..\Modules\Ai\Modules.Ai.Platform\Modules.Ai.Platform.csproj" />
     <!-- The streaming composition guard needs the real audit middleware in the pipeline. -->
     <ProjectReference Include="..\..\Modules\Auditing\Modules.Auditing\Modules.Auditing.csproj" />
 	</ItemGroup>

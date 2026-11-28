@@ -40,6 +40,79 @@ public static partial class StorageKeyBuilder
     }
 
     /// <summary>
+    /// Builds the only key a browser may write: an unpublished revision's staging object.
+    /// </summary>
+    public static string BuildStaging(
+        string tenantId,
+        string ownerType,
+        Guid fileAssetId,
+        Guid revisionId,
+        string fileName,
+        DateTimeOffset now,
+        Visibility visibility)
+        => BuildRevisionKey(tenantId, ownerType, fileAssetId, revisionId, fileName, now, visibility, "staging");
+
+    /// <summary>
+    /// Builds the immutable final object key. It is used for server-side copies only and must never
+    /// be returned as a presigned PUT target.
+    /// </summary>
+    public static string BuildFinal(
+        string tenantId,
+        string ownerType,
+        Guid fileAssetId,
+        Guid revisionId,
+        string fileName,
+        DateTimeOffset now,
+        Visibility visibility)
+        => BuildRevisionKey(tenantId, ownerType, fileAssetId, revisionId, fileName, now, visibility, "revisions");
+
+    public static string FinalFromStaging(string stagingStorageKey)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(stagingStorageKey);
+        const string stagingSegment = "/staging/";
+        var index = stagingStorageKey.IndexOf(stagingSegment, StringComparison.Ordinal);
+        if (index < 0)
+        {
+            throw new ArgumentException("Storage key is not a revision staging key.", nameof(stagingStorageKey));
+        }
+
+        return string.Concat(
+            stagingStorageKey.AsSpan(0, index),
+            "/revisions/",
+            stagingStorageKey.AsSpan(index + stagingSegment.Length));
+    }
+
+    private static string BuildRevisionKey(
+        string tenantId,
+        string ownerType,
+        Guid fileAssetId,
+        Guid revisionId,
+        string fileName,
+        DateTimeOffset now,
+        Visibility visibility,
+        string segment)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(tenantId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(ownerType);
+        ArgumentException.ThrowIfNullOrWhiteSpace(fileName);
+        if (fileAssetId == Guid.Empty)
+        {
+            throw new ArgumentException("File asset id must be supplied.", nameof(fileAssetId));
+        }
+        if (revisionId == Guid.Empty)
+        {
+            throw new ArgumentException("Revision id must be supplied.", nameof(revisionId));
+        }
+
+        var root = RootFor(visibility);
+#pragma warning disable CA1308 // path segments are intentionally lower-case
+        var lowerOwner = ownerType.ToLowerInvariant();
+#pragma warning restore CA1308
+        var safe = Sanitize(fileName);
+        return $"{root}tenants/{tenantId}/{lowerOwner}/{now:yyyy}/{now:MM}/{fileAssetId:N}/{segment}/{revisionId:N}/{safe}";
+    }
+
+    /// <summary>
     /// The key <paramref name="storageKey"/> should live at for <paramref name="visibility"/>: its
     /// visibility root is swapped, or added when the key predates visibility roots. Returns the key
     /// unchanged when it is already under the right root.

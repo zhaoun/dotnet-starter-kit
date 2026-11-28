@@ -55,7 +55,16 @@ export async function installShellMocks(page: Page): Promise<void> {
   // without them those queries never fire. Permission-gated specs re-mock
   // this route with the exact grants they need.
   await mockJsonResponse(page, "**/api/v1/identity/profile", DEFAULT_PROFILE);
+  await mockJsonResponse(page, "**/api/v1/identity/users/*", DEFAULT_PROFILE);
   await mockJsonResponse(page, "**/api/v1/identity/permissions", SHELL_PERMISSIONS);
+  await mockJsonResponse(page, "**/api/v1/identity/token/refresh", {
+    token: fakeSessionToken(),
+    refreshToken: "mock-refreshed-refresh-token",
+  });
+
+  // Overview mounts these queries for the default shell role.
+  await mockJsonResponse(page, "**/api/v1/billing/subscriptions/me", null);
+  await mockJsonResponse(page, "**/api/v1/billing/usage**", []);
 
   // Tenant status drives the global expiry/grace banner mounted in the
   // AppShell. Default to a healthy, far-future tenant so the banner stays
@@ -72,6 +81,25 @@ export async function installShellMocks(page: Page): Promise<void> {
     expiryState: "Active",
     graceEndsUtc: new Date(Date.now() + 372 * 24 * 60 * 60 * 1000).toISOString(),
   });
+}
+
+function fakeSessionToken(): string {
+  const encode = (value: unknown) =>
+    btoa(JSON.stringify(value)).replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
+  const now = Math.floor(Date.now() / 1000);
+  return [
+    encode({ alg: "HS256", typ: "JWT" }),
+    encode({
+      sub: DEFAULT_PROFILE.id,
+      email: DEFAULT_PROFILE.email,
+      name: `${DEFAULT_PROFILE.firstName} ${DEFAULT_PROFILE.lastName}`,
+      tenant: "acme",
+      locale: "en-US",
+      exp: now + 3600,
+      iat: now,
+    }),
+    "sig",
+  ].join(".");
 }
 
 /** Build a Playwright-shaped paged response body. */

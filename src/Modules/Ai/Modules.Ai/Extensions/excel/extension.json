@@ -1,0 +1,61 @@
+{
+  "id": "excel",
+  "name": "Excel",
+  "version": "1.0.0",
+  "description": "Excel (.xlsx) reading, editing, creation and validated artifact export.",
+  "enabledByDefault": true,
+  "capabilities": [
+    {
+      "id": "excel-edit",
+      "kind": "excel",
+      "triggers": {
+        "fileExtensions": [".xlsx"],
+        "mimeTypes": ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"],
+        "intents": ["read excel", "edit excel", "create spreadsheet", "update workbook", "add formula"]
+      },
+      "inputs": [
+        {"name": "source", "type": "fileId|sandboxPath", "required": true},
+        {"name": "operations", "type": "json", "required": true}
+      ],
+      "outputs": [
+        {"type": "xlsx", "destination": "project-files", "requiresApproval": true}
+      ],
+      "environment": {
+        "execution": "sandbox",
+        "runtime": "python3",
+        "packages": ["openpyxl", "lxml"],
+        "network": "not-required"
+      },
+      "permissions": ["Permissions.Files.Upload"],
+      "tools": ["read_file", "run_skill_script", "save_artifact"],
+      "skill": "skills/excel-edit",
+      "scripts": ["skills/excel-edit/scripts/edit_excel.py"],
+      "steps": [
+        "import source into the leased sandbox",
+        "inspect workbook sheets and cells",
+        "create a working copy",
+        "apply validated workbook operations",
+        "validate the output package",
+        "export through save_artifact after approval",
+        "re-read or inspect the saved artifact"
+      ],
+      "validation": [
+        "output is a valid ZIP/XLSX",
+        "xl/workbook.xml exists",
+        "requested sheets and cells are present",
+        "formulas remain formulas",
+        "output size is within the sandbox transfer limit"
+      ],
+      "recovery": {
+        "fallbackTool": "execute_script",
+        "maxAutomaticRetries": 1,
+        "preserveOriginal": true
+      },
+      "autonomy": {
+        "allowDeviation": true,
+        "allowedDeviations": ["alternative openpyxl code", "additional formatting steps"],
+        "forbiddenDeviations": ["write_file for binary Excel content", "export without approval", "access outside workspace"]
+      }
+    }
+  ]
+}

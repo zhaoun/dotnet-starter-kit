@@ -9,9 +9,10 @@ namespace FSH.Modules.Ai.Services.Sandboxes.Lifecycle;
 public sealed class SandboxLifecycle(AiSandboxClient client) : IAiSandboxLifecycle
 {
     public async Task<AiSandboxHandle> StartAsync(
-        string templateName, TimeSpan lifetime, CancellationToken cancellationToken = default)
+        string templateName, TimeSpan lifetime, string clientToken, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(templateName);
+        ArgumentException.ThrowIfNullOrWhiteSpace(clientToken);
 
         AiSandbox sandbox = await client.CreateAsync(cancellationToken).ConfigureAwait(false);
         return new AiSandboxHandle(

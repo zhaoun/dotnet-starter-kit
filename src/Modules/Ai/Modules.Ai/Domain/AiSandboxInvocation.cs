@@ -12,7 +12,7 @@ public sealed class AiSandboxInvocation : BaseEntity<Guid>
 
     public Guid? ConversationId { get; private set; }
 
-    /// <summary>Which tool ran: read_file / execute_script / write_file.</summary>
+    /// <summary>Which tool ran: read_file / execute_script / write_file / save_artifact / run_skill_script.</summary>
     public string ToolName { get; private set; } = default!;
 
     /// <summary>Why it ran — the user asked, or a previous tool's output called for it.</summary>

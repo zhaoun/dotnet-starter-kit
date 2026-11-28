@@ -47,4 +47,9 @@ public static class CacheKeys
     /// Read on every authenticated request that carries an act_sub claim.
     /// </summary>
     public static string ImpersonationGrantStatus(string jti) => $"impgrant:{jti}";
+
+    public static string AiSandboxMonitoringSnapshot(string deploymentId) => $"ai:sandbox:monitor:{deploymentId}";
+
+    public static string AiSandboxJobHeartbeat(string deploymentId, string jobName) =>
+        $"ai:sandbox:job:{deploymentId}:{jobName}";
 }

@@ -19,7 +19,7 @@ namespace FSH.Modules.Identity.Management;
 /// <summary>
 /// PLATFORM plane of the Identity bounded context: the cross-tenant impersonation surface — Start /
 /// End / grant list / revoke, plus the <see cref="IImpersonationGrantService"/> behind them — in its
-/// own assembly so a private/on-prem host can omit the whole thing at build time (no <c>#if</c>, no
+/// own assembly so a private/on-prem host can omit the whole thing at build time (no conditional compilation, no
 /// runtime flag; the binary simply does not contain it).
 ///
 /// What stays in core <c>IdentityModule</c> (order 100): the <c>ImpersonationGrant</c> entity, its EF
